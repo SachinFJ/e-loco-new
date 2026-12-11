@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.*
+!.env.example
+admin/dist/
+server/reference-files/
+data/*.dump
+data/*.sql.gz
+mobile/build/
+*.apk

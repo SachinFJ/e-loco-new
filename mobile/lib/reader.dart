@@ -1,0 +1,1707 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show compute;
+import 'package:flutter/material.dart';
+import 'package:flutter_html/flutter_html.dart';
+import 'package:flutter_html_table/flutter_html_table.dart';
+
+import 'design.dart';
+import 'directory_quiz.dart';
+import 'state.dart';
+import 'tsd.dart';
+
+IconData _sectionIcon(String section) => switch (section) {
+  'quick' => Icons.handyman_outlined,
+  'faults' => Icons.assignment_outlined,
+  'equipment' => Icons.location_on_outlined,
+  'circuits' => Icons.account_tree_outlined,
+  'brakes' => Icons.album_outlined,
+  'instructions' => Icons.description_outlined,
+  _ => Icons.book_outlined,
+};
+
+List<TsdEntry> _articlesForLanguage(Iterable<TsdEntry> entries, String locale) {
+  final articles = {
+    for (final entry in entries)
+      if (entry.locale == locale) entry.articleKey: entry,
+  };
+  return articles.values.toList()
+    ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+}
+
+void _openArticle(BuildContext context, AppState state, TsdEntry entry) {
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (context) => ArticleScreen(state: state, selected: entry),
+    ),
+  );
+}
+
+class LibraryScreen extends StatelessWidget {
+  const LibraryScreen({super.key, required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: handbookAppBar(
+        title: const Row(
+          children: [
+            RailEmblem(),
+            SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                appName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          LanguageSwitch(state: state, dark: true),
+          IconButton(
+            tooltip: state.label('Profile', 'प्रोफ़ाइल'),
+            icon: const Icon(Icons.account_circle_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => _ProfileScreen(state: state),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: state.refresh,
+          edgeOffset: MediaQuery.paddingOf(context).top,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: EdgeInsets.zero,
+            children: [
+              if (!state.offline || state.entries.isEmpty)
+                AspectRatio(
+                  aspectRatio: 1.72,
+                  child: Image.asset(
+                    'assets/locomotive-hero.png',
+                    fit: BoxFit.cover,
+                    alignment: const Alignment(0.5, 0.25),
+                    excludeFromSemantics: true,
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _DirectoryHeading(
+                      state.label(
+                        'Electric locomotive THT',
+                        'इलेक्ट्रिक लोको THT',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Material(
+                      color: paper,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        side: const BorderSide(color: outline),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        minTileHeight: 64,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
+                        leading: const Icon(
+                          Icons.search_rounded,
+                          color: ink,
+                          size: 24,
+                        ),
+                        title: Text(
+                          state.label(
+                            'Search by fault code or topic',
+                            'फ़ॉल्ट कोड या विषय खोजें',
+                          ),
+                          style: const TextStyle(
+                            color: ink,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        subtitle: const FaultCode('F0101 P1'),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (context) => _SearchScreen(state: state),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: _CacheStatus(state: state),
+                    ),
+                    for (final family in familyIds) ...[
+                      const Divider(height: 1),
+                      _FamilyTile(state: state, family: family),
+                      if (family == 'three-phase') ...[
+                        const Divider(height: 1),
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                          ),
+                          leading: const Icon(
+                            Icons.menu_book_outlined,
+                            size: 23,
+                            color: ink,
+                          ),
+                          title: Text(
+                            state.label(
+                              'Three Phase Troubleshooting Directory',
+                              'तीन फेज़ दोष निवारण निर्देशिका',
+                            ),
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          trailing: const Icon(
+                            Icons.chevron_right_rounded,
+                            size: 20,
+                          ),
+                          onTap: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => _DirectoryMenu(state: state),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                    const Divider(height: 1),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+enum _DirectoryPage { home, troubleshooting, manual, search }
+
+class _DirectoryMenu extends StatelessWidget {
+  const _DirectoryMenu({required this.state, this.page = _DirectoryPage.home});
+  final AppState state;
+  final _DirectoryPage page;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: state,
+    builder: (context, child) {
+      void open(Widget screen) => Navigator.of(
+        context,
+      ).push(MaterialPageRoute<void>(builder: (_) => screen));
+      _NavigationTile tile(
+        String en,
+        String hi,
+        IconData icon,
+        Widget screen, {
+        bool primary = false,
+      }) => _NavigationTile(
+        label: state.label(en, hi),
+        icon: icon,
+        primary: primary,
+        onTap: () => open(screen),
+      );
+      Widget menu(_DirectoryPage page) =>
+          _DirectoryMenu(state: state, page: page);
+      Widget search(TsdSearchScope scope) =>
+          _SearchScreen(state: state, scope: scope);
+      Widget list(String group, String en, String hi) =>
+          _DirectoryDocuments(state: state, group: group, en: en, hi: hi);
+      final (en, hi, tiles) = switch (page) {
+        _DirectoryPage.home => (
+          'Three Phase Troubleshooting Directory',
+          'तीन फेज़ दोष निवारण निर्देशिका',
+          [
+            tile(
+              'Troubleshooting Directory',
+              'दोष निवारण निर्देशिका',
+              Icons.folder_outlined,
+              menu(_DirectoryPage.troubleshooting),
+              primary: true,
+            ),
+            tile(
+              'Operating Manual',
+              'संचालन पुस्तिका',
+              Icons.menu_book_outlined,
+              menu(_DirectoryPage.manual),
+            ),
+            tile(
+              'Search',
+              'खोजें',
+              Icons.search_rounded,
+              menu(_DirectoryPage.search),
+            ),
+            tile(
+              'Quiz',
+              'क्विज़',
+              Icons.quiz_outlined,
+              DirectoryQuizScreen(state: state),
+            ),
+          ],
+        ),
+        _DirectoryPage.troubleshooting => (
+          'Troubleshooting Directory',
+          'दोष निवारण निर्देशिका',
+          [
+            tile(
+              'Fault Number',
+              'फ़ॉल्ट नंबर',
+              Icons.tag_rounded,
+              search(TsdSearchScope.directoryFaultNumber),
+              primary: true,
+            ),
+            tile(
+              'Other Faults',
+              'अन्य दोष',
+              Icons.warning_amber_rounded,
+              list('other-faults', 'Other Faults', 'अन्य दोष'),
+            ),
+          ],
+        ),
+        _DirectoryPage.manual => (
+          'Operating Manual',
+          'संचालन पुस्तिका',
+          [
+            tile(
+              'Circuits',
+              'सर्किट',
+              Icons.account_tree_outlined,
+              list('circuits', 'Circuits', 'सर्किट'),
+              primary: true,
+            ),
+            tile(
+              'Locations',
+              'उपकरणों के स्थान',
+              Icons.location_on_outlined,
+              list('locations', 'Locations', 'उपकरणों के स्थान'),
+            ),
+            tile(
+              'Tests',
+              'जाँच',
+              Icons.fact_check_outlined,
+              list('tests', 'Tests', 'जाँच'),
+            ),
+            tile(
+              'Instructions',
+              'निर्देश',
+              Icons.description_outlined,
+              list('instructions', 'Instructions', 'निर्देश'),
+            ),
+          ],
+        ),
+        _DirectoryPage.search => (
+          'Search Directory',
+          'निर्देशिका खोजें',
+          [
+            tile(
+              'Topicwise',
+              'विषय के अनुसार',
+              Icons.subject_rounded,
+              search(TsdSearchScope.directoryTopics),
+            ),
+            tile(
+              'Fault Codewise',
+              'फ़ॉल्ट कोड के अनुसार',
+              Icons.tag_rounded,
+              search(TsdSearchScope.directoryFaultNumber),
+            ),
+            tile(
+              'Faultwise',
+              'फ़ॉल्ट संदेश के अनुसार',
+              Icons.warning_amber_rounded,
+              search(TsdSearchScope.directoryFault),
+            ),
+            tile(
+              'Circuits & Locations',
+              'सर्किट और स्थान',
+              Icons.account_tree_outlined,
+              search(TsdSearchScope.directoryImages),
+            ),
+          ],
+        ),
+      };
+      return Scaffold(
+        appBar: handbookAppBar(
+          title: const Text(appName),
+          actions: [
+            LanguageSwitch(state: state, dark: true),
+            const SizedBox(width: 12),
+          ],
+        ),
+        body: SafeArea(
+          child: RefreshIndicator(
+            onRefresh: state.refresh,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 24),
+              children: [
+                _SectionBanner(state.label(en, hi)),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!state.entries.any((entry) => entry.inDirectory))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: _CacheStatus(state: state),
+                        ),
+                      if (page == _DirectoryPage.search) ...[
+                        FilledButton.icon(
+                          onPressed: () =>
+                              open(search(TsdSearchScope.directory)),
+                          icon: const Icon(Icons.search_rounded),
+                          label: Text(
+                            state.label(
+                              'Search entire directory',
+                              'पूरी निर्देशिका खोजें',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(state.label('Browse by', 'इसके अनुसार देखें')),
+                        const SizedBox(height: 8),
+                      ],
+                      if (page == _DirectoryPage.home ||
+                          page == _DirectoryPage.manual)
+                        _NavigationGrid(children: tiles)
+                      else
+                        for (final tile in tiles)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: _NavigationTile(
+                              label: tile.label,
+                              icon: tile.icon,
+                              onTap: tile.onTap,
+                              primary: tile.primary,
+                              compact: true,
+                            ),
+                          ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _DirectoryDocuments extends StatelessWidget {
+  const _DirectoryDocuments({
+    required this.state,
+    required this.group,
+    required this.en,
+    required this.hi,
+  });
+  final AppState state;
+  final String group, en, hi;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: state,
+    builder: (context, child) {
+      final entries =
+          state.entries.where((entry) => entry.directoryGroup == group).toList()
+            ..sort((left, right) {
+              final byOrder = left.directoryOrder.compareTo(
+                right.directoryOrder,
+              );
+              return byOrder == 0 ? left.title.compareTo(right.title) : byOrder;
+            });
+      return Scaffold(
+        appBar: handbookAppBar(
+          title: Text(state.label(en, hi)),
+          actions: [
+            LanguageSwitch(state: state),
+            const SizedBox(width: 12),
+          ],
+        ),
+        body: SafeArea(
+          child: entries.isEmpty
+              ? Center(
+                  child: Text(
+                    state.label(
+                      'Download the directory to see this section.',
+                      'यह सेक्शन देखने के लिए निर्देशिका डाउनलोड करें।',
+                    ),
+                  ),
+                )
+              : _EntryList(
+                  state: state,
+                  entries: entries,
+                  showTestGroups: group == 'tests',
+                  heading: group == 'other-faults' ? null : state.label(en, hi),
+                  icon: switch (group) {
+                    'circuits' => Icons.account_tree_outlined,
+                    'locations' => Icons.location_on_outlined,
+                    'tests' => Icons.fact_check_outlined,
+                    _ => Icons.menu_book_outlined,
+                  },
+                  highlightFirst: group != 'tests',
+                ),
+        ),
+      );
+    },
+  );
+}
+
+class _DirectoryHeading extends StatelessWidget {
+  const _DirectoryHeading(this.title);
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    title,
+    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+      color: ink,
+      fontWeight: FontWeight.w700,
+      height: 1.2,
+    ),
+  );
+}
+
+class _SectionBanner extends StatelessWidget {
+  const _SectionBanner(this.title);
+  final String title;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(color: headerInk),
+    child: Stack(
+      alignment: Alignment.bottomRight,
+      children: [
+        const SizedBox(
+          width: 155,
+          child: CatenaryStrip(height: 57, dark: true),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 90, 14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: double.infinity,
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    color: paper,
+                    fontWeight: FontWeight.w800,
+                    height: 1.12,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const SizedBox(
+                width: 64,
+                height: 3,
+                child: ColoredBox(color: amber),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _FamilyTile extends StatelessWidget {
+  const _FamilyTile({required this.state, required this.family});
+  final AppState state;
+  final String family;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    minTileHeight: 54,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+    leading: Icon(
+      switch (family) {
+        'three-phase' => Icons.monitor_heart_outlined,
+        'conventional' => Icons.settings_outlined,
+        _ => Icons.train_outlined,
+      },
+      size: 23,
+      color: ink,
+    ),
+    title: Text(
+      familyName(family, state.locale),
+      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+    ),
+    trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+    onTap: () => Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => _FamilyScreen(state: state, family: family),
+      ),
+    ),
+  );
+}
+
+class _CacheStatus extends StatelessWidget {
+  const _CacheStatus({required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, label) = switch ((
+      state.syncing,
+      state.offline,
+      state.entries.isNotEmpty,
+    )) {
+      (true, _, _) => (
+        Icons.sync_rounded,
+        state.label(
+          'Downloading TSD for offline reading…',
+          'ऑफ़लाइन पढ़ने के लिए TSD डाउनलोड हो रहा है…',
+        ),
+      ),
+      (_, true, true) => (
+        Icons.cloud_off_outlined,
+        state.label(
+          'Offline · Showing downloaded TSD',
+          'ऑफ़लाइन · डाउनलोड किया गया TSD',
+        ),
+      ),
+      (_, true, false) => (
+        Icons.cloud_off_outlined,
+        state.label(
+          'Connect to download the TSD library.',
+          'TSD डाउनलोड करने के लिए इंटरनेट से जुड़ें।',
+        ),
+      ),
+      (_, _, true) => (
+        Icons.offline_pin_outlined,
+        state.label('Available offline', 'ऑफ़लाइन उपलब्ध'),
+      ),
+      _ => (
+        Icons.info_outline,
+        state.label('The library is empty.', 'निर्देशिका खाली है।'),
+      ),
+    };
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: statusPaper,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          children: [
+            Icon(icon, color: ink, size: 18),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+            ),
+            if (state.offline && !state.syncing)
+              TextButton(
+                onPressed: state.refresh,
+                child: Text(state.label('Retry', 'फिर कोशिश करें')),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FamilyScreen extends StatelessWidget {
+  const _FamilyScreen({required this.state, required this.family});
+  final AppState state;
+  final String family;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: state,
+    builder: (context, child) {
+      final entries = state.entries.where(
+        (entry) =>
+            !entry.inDirectory &&
+            entry.family == family &&
+            entry.locale == state.locale,
+      );
+      final sections = sectionIds.where(
+        (section) => entries.any((entry) => entry.section == section),
+      );
+      return Scaffold(
+        appBar: handbookAppBar(
+          title: const Text(appName),
+          actions: [
+            LanguageSwitch(state: state, dark: true),
+            const SizedBox(width: 12),
+          ],
+        ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 24),
+            children: [
+              _SectionBanner(familyName(family, state.locale)),
+              const SizedBox(height: 12),
+              if (state.entries.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: _CacheStatus(state: state),
+                )
+              else
+                for (final (index, section) in sections.indexed)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: _NavigationTile(
+                      label: sectionName(section, state.locale),
+                      icon: _sectionIcon(section),
+                      primary: index == 0,
+                      compact: true,
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (context) =>
+                              family == 'three-phase' && section == 'faults'
+                              ? _DetailedTroubleshootingScreen(state: state)
+                              : _SectionScreen(
+                                  state: state,
+                                  family: family,
+                                  section: section,
+                                ),
+                        ),
+                      ),
+                    ),
+                  ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+String _faultGroupName(String group, String locale) => switch (group) {
+  'without-number' => localized(
+    locale,
+    'Troubles without Fault Nos.',
+    'बिना फ़ॉल्ट नंबर के दोष',
+  ),
+  'mcb' => localized(locale, 'MCBs Tripping', 'MCB ट्रिपिंग'),
+  'running' => localized(locale, 'Running Faults', 'चलते समय के दोष'),
+  'special' => localized(locale, 'Special Equipment', 'विशेष उपकरण'),
+  _ => group,
+};
+
+class _DetailedTroubleshootingScreen extends StatelessWidget {
+  const _DetailedTroubleshootingScreen({required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: state,
+    builder: (context, child) {
+      void openSearch(TsdSearchScope scope) => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (context) => _SearchScreen(state: state, scope: scope),
+        ),
+      );
+
+      Widget groupTile(String group, IconData icon) => _NavigationTile(
+        label: _faultGroupName(group, state.locale),
+        icon: icon,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (context) => _SectionScreen(
+              state: state,
+              family: 'three-phase',
+              section: 'faults',
+              faultGroup: group,
+            ),
+          ),
+        ),
+      );
+
+      return Scaffold(
+        appBar: handbookAppBar(
+          title: const Text(appName),
+          actions: [
+            LanguageSwitch(state: state, dark: true),
+            const SizedBox(width: 12),
+          ],
+        ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 24),
+            children: [
+              _SectionBanner(sectionName('faults', state.locale)),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: _NavigationGrid(
+                  children: [
+                    _NavigationTile(
+                      label: state.label(
+                        'Search by Fault No.',
+                        'फ़ॉल्ट नंबर से खोजें',
+                      ),
+                      icon: Icons.search_rounded,
+                      primary: true,
+                      onTap: () =>
+                          openSearch(TsdSearchScope.threePhaseFaultNumber),
+                    ),
+                    groupTile('without-number', Icons.warning_amber_rounded),
+                    groupTile('mcb', Icons.tune_rounded),
+                    groupTile('running', Icons.train_outlined),
+                    _NavigationTile(
+                      label: state.label(
+                        'Search by Fault Message',
+                        'फ़ॉल्ट मैसेज से खोजें',
+                      ),
+                      icon: Icons.chat_bubble_outline_rounded,
+                      onTap: () =>
+                          openSearch(TsdSearchScope.threePhaseFaultMessage),
+                    ),
+                    groupTile('special', Icons.settings_outlined),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _NavigationGrid extends StatelessWidget {
+  const _NavigationGrid({required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final scaledLabel = MediaQuery.textScalerOf(context).scale(16);
+      final singleColumn = constraints.maxWidth < 300 || scaledLabel > 24;
+      final tileHeight = singleColumn
+          ? 78 + scaledLabel * 3.1
+          : ((constraints.maxWidth - 10) * 0.48).clamp(120.0, 180.0);
+      return GridView(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: EdgeInsets.zero,
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: singleColumn ? 1 : 2,
+          crossAxisSpacing: 10,
+          mainAxisSpacing: 10,
+          mainAxisExtent: tileHeight,
+        ),
+        children: children,
+      );
+    },
+  );
+}
+
+class _NavigationTile extends StatelessWidget {
+  const _NavigationTile({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+    this.primary = false,
+    this.compact = false,
+  });
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+  final bool primary;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: primary ? amber : paper,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: const BorderSide(color: hairline),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: compact
+          ? ListTile(
+              minTileHeight: 52,
+              leading: Icon(icon, size: 24, color: ink),
+              title: Text(
+                label,
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+              onTap: onTap,
+            )
+          : InkWell(
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 10,
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 34, color: ink),
+                    const SizedBox(height: 8),
+                    Flexible(
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: ink,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          height: 1.17,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+class _SectionScreen extends StatelessWidget {
+  const _SectionScreen({
+    required this.state,
+    required this.family,
+    required this.section,
+    this.faultGroup,
+  });
+  final AppState state;
+  final String family, section;
+  final String? faultGroup;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: state,
+    builder: (context, child) {
+      final entries = _articlesForLanguage(
+        state.entries.where(
+          (entry) =>
+              entry.family == family &&
+              !entry.inDirectory &&
+              (faultGroup == null
+                  ? entry.section == section
+                  : entry.faultGroups.contains(faultGroup)),
+        ),
+        state.locale,
+      );
+      return Scaffold(
+        appBar: handbookAppBar(
+          title: Text(
+            faultGroup == null
+                ? sectionName(section, state.locale)
+                : _faultGroupName(faultGroup!, state.locale),
+          ),
+          actions: [
+            LanguageSwitch(state: state),
+            const SizedBox(width: 12),
+          ],
+        ),
+        body: SafeArea(
+          child: entries.isEmpty
+              ? Center(
+                  child: Text(
+                    state.label(
+                      'No topics in English.',
+                      'हिंदी में कोई विषय उपलब्ध नहीं है।',
+                    ),
+                  ),
+                )
+              : _EntryList(state: state, entries: entries),
+        ),
+      );
+    },
+  );
+}
+
+class _EntryList extends StatelessWidget {
+  const _EntryList({
+    required this.state,
+    required this.entries,
+    this.showFamily = false,
+    this.codeFirst = false,
+    this.showTestGroups = false,
+    this.heading,
+    this.icon,
+    this.highlightFirst = false,
+    this.groupQuiz = false,
+  });
+  final AppState state;
+  final List<TsdEntry> entries;
+  final bool showFamily;
+  final bool codeFirst;
+  final bool showTestGroups;
+  final String? heading;
+  final IconData? icon;
+  final bool highlightFirst, groupQuiz;
+
+  @override
+  Widget build(BuildContext context) => ListView.separated(
+    padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
+    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+    itemCount: entries.length + (heading == null ? 0 : 1),
+    separatorBuilder: (context, index) => const Divider(height: 1),
+    itemBuilder: (context, position) {
+      if (position == 0 && heading != null) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const CatenaryStrip(height: 50),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Row(
+                children: [
+                  if (icon != null) Icon(icon, size: 23),
+                  const SizedBox(width: 9),
+                  Flexible(child: _DirectoryHeading(heading!)),
+                ],
+              ),
+            ),
+          ],
+        );
+      }
+      final index = position - (heading == null ? 0 : 1);
+      final entry = entries[index];
+      final details = [
+        if (!codeFirst && entry.code.isNotEmpty) entry.code,
+        if (showFamily)
+          entry.inDirectory
+              ? state.label('Three Phase Directory', 'तीन फेज़ निर्देशिका')
+              : familyName(entry.family, state.locale),
+      ];
+      final tile = ListTile(
+        minTileHeight: 50,
+        tileColor: highlightFirst && index == 0 ? amber : null,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+        leading: codeFirst || showFamily || groupQuiz
+            ? Icon(
+                codeFirst
+                    ? Icons.warning_amber_rounded
+                    : entry.quiz != null
+                    ? Icons.help_outline_rounded
+                    : _sectionIcon(entry.section),
+                color: codeFirst ? const Color(0xFF9D5A10) : ink,
+              )
+            : null,
+        title: codeFirst
+            ? FaultCode(entry.code)
+            : Text(
+                entry.title,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w500,
+                  height: 1.25,
+                ),
+              ),
+        subtitle: codeFirst
+            ? Text(entry.title, maxLines: 3, overflow: TextOverflow.ellipsis)
+            : details.isEmpty
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(details.join('  ·  ')),
+              ),
+        trailing: const Icon(Icons.chevron_right_rounded, size: 21),
+        onTap: () => _openArticle(context, state, entry),
+      );
+      if (groupQuiz &&
+          (index == 0 ||
+              (entries[index - 1].quiz == null) != (entry.quiz == null))) {
+        final quiz = entry.quiz != null;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ColoredBox(
+              color: hairline.withAlpha(100),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                child: Text(
+                  quiz
+                      ? state.label('Quiz Questions', 'क्विज़ के सवाल')
+                      : state.label('Technical Documents', 'तकनीकी दस्तावेज़'),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+            tile,
+          ],
+        );
+      }
+      if (!showTestGroups || index != 5) return tile;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: Text(
+              state.label(
+                'Checks at various occasions',
+                'अलग-अलग मौकों पर जाँच',
+              ),
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
+          tile,
+        ],
+      );
+    },
+  );
+}
+
+class _SearchScreen extends StatefulWidget {
+  const _SearchScreen({
+    required this.state,
+    this.scope = TsdSearchScope.library,
+  });
+  final AppState state;
+  final TsdSearchScope scope;
+
+  @override
+  State<_SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState extends State<_SearchScreen> {
+  final _query = TextEditingController();
+  Timer? _debounce;
+  String _term = '';
+  (TsdSearch, String, String, TsdSearchScope)? _request;
+  Future<List<TsdEntry>>? _results;
+  AppState get state => widget.state;
+
+  static List<TsdEntry> _find(
+    (TsdSearch, String, String, TsdSearchScope) request,
+  ) => request.$1.find(request.$2, request.$3, scope: request.$4);
+
+  Future<List<TsdEntry>> _search() {
+    final request = (state.search, _term, state.locale, widget.scope);
+    if (request != _request) {
+      _request = request;
+      _results = compute(_find, request);
+    }
+    return _results!;
+  }
+
+  void _update(String text) {
+    _debounce?.cancel();
+    _debounce = Timer(
+      const Duration(milliseconds: 180),
+      () => setState(() => _term = text.trim()),
+    );
+  }
+
+  void _clear() {
+    _query.clear();
+    _debounce?.cancel();
+    setState(() => _term = '');
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _query.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: state,
+    builder: (context, child) {
+      final (title, field, hint) = switch (widget.scope) {
+        TsdSearchScope.library => (
+          state.label('Search TSD', 'TSD खोजें'),
+          state.label('Fault code or topic', 'फ़ॉल्ट कोड या विषय'),
+          state.label(
+            'Enter a fault code, equipment name or topic',
+            'फ़ॉल्ट कोड, उपकरण का नाम या विषय दर्ज करें',
+          ),
+        ),
+        TsdSearchScope.threePhaseFaultNumber ||
+        TsdSearchScope.directoryFaultNumber => (
+          state.label('Search by Fault No.', 'फ़ॉल्ट नंबर से खोजें'),
+          state.label('Fault number', 'फ़ॉल्ट नंबर'),
+          state.label(
+            'Enter a 3 Phase fault number, e.g. F0101 P1',
+            '3 फेज़ का फ़ॉल्ट नंबर दर्ज करें, जैसे F0101 P1',
+          ),
+        ),
+        TsdSearchScope.threePhaseFaultMessage ||
+        TsdSearchScope.directoryFault => (
+          state.label('Search by Fault Message', 'फ़ॉल्ट मैसेज से खोजें'),
+          state.label('Fault message', 'फ़ॉल्ट मैसेज'),
+          state.label(
+            'Enter part of the 3 Phase fault message',
+            '3 फेज़ के फ़ॉल्ट मैसेज का कुछ हिस्सा दर्ज करें',
+          ),
+        ),
+        TsdSearchScope.directory => (
+          state.label('Search Directory', 'निर्देशिका खोजें'),
+          state.label(
+            'Fault, topic or quiz question',
+            'फ़ॉल्ट, विषय या क्विज़ का सवाल',
+          ),
+          state.label(
+            'Search all Three Phase Directory content',
+            'तीन फेज़ निर्देशिका की पूरी सामग्री खोजें',
+          ),
+        ),
+        TsdSearchScope.directoryTopics => (
+          state.label('Topicwise', 'विषय के अनुसार'),
+          state.label('Test or instruction', 'जाँच या निर्देश'),
+          state.label(
+            'Search tests and operating instructions',
+            'जाँच और संचालन निर्देश खोजें',
+          ),
+        ),
+        TsdSearchScope.directoryImages => (
+          state.label('Circuits & Locations', 'सर्किट और स्थान'),
+          state.label('Circuit or equipment', 'सर्किट या उपकरण'),
+          state.label(
+            'Search circuit diagrams and equipment locations',
+            'सर्किट और उपकरण के डायग्राम खोजें',
+          ),
+        ),
+      };
+      final browseEntries =
+          _term.isEmpty &&
+              widget.scope.inDirectory &&
+              widget.scope != TsdSearchScope.directory
+          ? state.entries
+                .where((entry) => widget.scope.includes(entry, state.locale))
+                .toList()
+          : const <TsdEntry>[];
+      if (browseEntries.isNotEmpty && widget.scope.byNumber) {
+        browseEntries.sort((left, right) => left.code.compareTo(right.code));
+      }
+      return Scaffold(
+        appBar: handbookAppBar(
+          title: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+              if (widget.scope != TsdSearchScope.library)
+                Text(
+                  familyName('three-phase', state.locale),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                  ),
+                ),
+            ],
+          ),
+          actions: [
+            LanguageSwitch(state: state),
+            const SizedBox(width: 12),
+          ],
+        ),
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.scope == TsdSearchScope.library)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: Row(
+                    children: [
+                      const RailEmblem(size: 35),
+                      const SizedBox(width: 12),
+                      Flexible(
+                        child: Text(
+                          state.label(
+                            'Electric locomotive THT',
+                            'इलेक्ट्रिक लोको THT',
+                          ),
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                child: TextField(
+                  controller: _query,
+                  autocorrect: !widget.scope.byNumber,
+                  style: widget.scope.byNumber
+                      ? const TextStyle(fontFamily: 'monospace', fontSize: 16)
+                      : null,
+                  textInputAction: TextInputAction.search,
+                  onChanged: _update,
+                  onSubmitted: (value) {
+                    _debounce?.cancel();
+                    setState(() => _term = value.trim());
+                  },
+                  decoration: InputDecoration(
+                    hintText: field,
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: IconButton(
+                      tooltip: state.label('Clear search', 'खोज साफ़ करें'),
+                      icon: const Icon(Icons.close),
+                      onPressed: _clear,
+                    ),
+                  ),
+                ),
+              ),
+              if (state.entries.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: _CacheStatus(state: state),
+                )
+              else if (browseEntries.isNotEmpty)
+                Expanded(
+                  child: _EntryList(
+                    state: state,
+                    entries: browseEntries,
+                    codeFirst: widget.scope.byNumber,
+                  ),
+                )
+              else if (_term.isEmpty)
+                Padding(padding: const EdgeInsets.all(20), child: Text(hint))
+              else
+                Expanded(
+                  child: FutureBuilder<List<TsdEntry>>(
+                    future: _search(),
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState != ConnectionState.done) {
+                        return const Align(
+                          alignment: Alignment.topCenter,
+                          child: LinearProgressIndicator(),
+                        );
+                      }
+                      final results = snapshot.data ?? const [];
+                      if (results.isNotEmpty) {
+                        final groupQuiz =
+                            widget.scope == TsdSearchScope.directory &&
+                            results.any((entry) => entry.quiz != null);
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                              child: Text(
+                                state.label(
+                                  'Results (${results.length})',
+                                  'नतीजे (${results.length})',
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: _EntryList(
+                                state: state,
+                                entries: groupQuiz
+                                    ? [
+                                        ...results.where(
+                                          (entry) => entry.quiz == null,
+                                        ),
+                                        ...results.where(
+                                          (entry) => entry.quiz != null,
+                                        ),
+                                      ]
+                                    : results,
+                                showFamily:
+                                    widget.scope == TsdSearchScope.library,
+                                codeFirst: widget.scope.byNumber,
+                                groupQuiz: groupQuiz,
+                              ),
+                            ),
+                          ],
+                        );
+                      }
+                      return Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const CircleAvatar(
+                              radius: 32,
+                              backgroundColor: statusPaper,
+                              child: Icon(
+                                Icons.search_rounded,
+                                color: ink,
+                                size: 34,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              state.label(
+                                'No matching topics',
+                                'कोई मिलता-जुलता विषय नहीं मिला',
+                              ),
+                              style: Theme.of(context).textTheme.titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 12),
+                            OutlinedButton(
+                              onPressed: _clear,
+                              child: Text(
+                                state.label('Clear search', 'खोज साफ़ करें'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class ArticleScreen extends StatelessWidget {
+  const ArticleScreen({super.key, required this.state, required this.selected});
+  final AppState state;
+  final TsdEntry selected;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: state,
+    builder: (context, child) {
+      final entry = state.entries
+          .where(
+            (entry) =>
+                entry.articleKey == selected.articleKey &&
+                entry.locale ==
+                    (selected.inDirectory ? selected.locale : state.locale),
+          )
+          .firstOrNull;
+      if (entry == null) {
+        return Scaffold(
+          appBar: handbookAppBar(
+            actions: [
+              LanguageSwitch(state: state),
+              const SizedBox(width: 12),
+            ],
+          ),
+          body: Center(
+            child: Text(
+              state.label(
+                'This topic is unavailable in English.',
+                'यह विषय हिंदी में उपलब्ध नहीं है।',
+              ),
+            ),
+          ),
+        );
+      }
+      final text = Theme.of(context).textTheme;
+      return Scaffold(
+        appBar: handbookAppBar(
+          title: const Text(appName),
+          actions: [
+            if (!entry.inDirectory) ...[
+              LanguageSwitch(state: state, dark: true),
+              const SizedBox(width: 12),
+            ],
+          ],
+        ),
+        body: SafeArea(
+          child: ListView(
+            key: ValueKey(entry.id),
+            padding: const EdgeInsets.fromLTRB(16, 24, 16, 28),
+            children: [
+              if (entry.code.isNotEmpty) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: FaultCode(entry.code, stamp: true),
+                ),
+                const SizedBox(height: 12),
+              ],
+              Text(
+                entry.title,
+                style: text.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  color: ink,
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Divider(),
+              Html(
+                data: entry.html,
+                style: {
+                  'body': Style(
+                    margin: Margins.zero,
+                    fontSize: FontSize(16),
+                    lineHeight: const LineHeight(1.55),
+                    color: ink,
+                  ),
+                  'h2': Style(
+                    fontSize: FontSize(20),
+                    color: ink,
+                    fontWeight: FontWeight.w700,
+                    backgroundColor: const Color(0xFFE7E4D5),
+                    padding: HtmlPaddings.all(6),
+                  ),
+                  'h3': Style(
+                    fontSize: FontSize(18),
+                    color: ink,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  'a': Style(color: linkInk, textDecorationColor: linkInk),
+                  'table': Style(backgroundColor: paper),
+                  'th': Style(backgroundColor: const Color(0xFFE8E1D6)),
+                  'td': Style(padding: HtmlPaddings.all(4)),
+                },
+                extensions: [
+                  const TableHtmlExtension(),
+                  TagExtension(
+                    tagsToExtend: {'img'},
+                    builder: (extension) {
+                      final source = extension.attributes['src'] ?? '';
+                      return _DiagramImage(
+                        key: ValueKey(source),
+                        state: state,
+                        source: source,
+                        alt: extension.attributes['alt'] ?? '',
+                      );
+                    },
+                  ),
+                ],
+                onLinkTap: (url, attributes, element) {
+                  if (url != null && url.startsWith('media/')) {
+                    _showDiagram(context, state, url);
+                  } else if (url != null && url.startsWith('article/')) {
+                    final id = Uri.decodeComponent(url.substring(8));
+                    final target = state.entries
+                        .where((entry) => entry.id == id)
+                        .firstOrNull;
+                    if (target != null) _openArticle(context, state, target);
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+void _showDiagram(BuildContext context, AppState state, String source) {
+  Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (context) => Scaffold(
+        appBar: handbookAppBar(title: Text(state.label('Diagram', 'आरेख'))),
+        body: SafeArea(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(10),
+                child: ColoredBox(
+                  color: statusPaper,
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(Icons.open_in_full_rounded, size: 17),
+                        const SizedBox(width: 8),
+                        Text(
+                          state.label(
+                            'Pinch to zoom',
+                            'ज़ूम के लिए दो उँगलियाँ फैलाएँ',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: Center(
+                  child: InteractiveViewer(
+                    maxScale: 8,
+                    child: _DiagramImage(
+                      state: state,
+                      source: source,
+                      alt: '',
+                      zoom: false,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _DiagramImage extends StatefulWidget {
+  const _DiagramImage({
+    super.key,
+    required this.state,
+    required this.source,
+    required this.alt,
+    this.zoom = true,
+  });
+  final AppState state;
+  final String source, alt;
+  final bool zoom;
+
+  @override
+  State<_DiagramImage> createState() => _DiagramImageState();
+}
+
+class _DiagramImageState extends State<_DiagramImage> {
+  late final Future<Uint8List?> _bytes = widget.source.startsWith('media/')
+      ? widget.state.repository.media(widget.source.substring(6))
+      : Future<Uint8List?>.value(null);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder(
+    future: _bytes,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const LinearProgressIndicator();
+      }
+      final bytes = snapshot.data;
+      if (bytes == null) {
+        return Text(
+          widget.state.label('Diagram unavailable.', 'आरेख उपलब्ध नहीं है।'),
+        );
+      }
+      final image = Image.memory(
+        bytes,
+        fit: BoxFit.contain,
+        semanticLabel: widget.alt.isEmpty
+            ? widget.state.label('Diagram', 'आरेख')
+            : widget.alt,
+        errorBuilder: (context, error, stack) => Text(
+          widget.state.label('Diagram unavailable.', 'आरेख उपलब्ध नहीं है।'),
+        ),
+      );
+      return widget.zoom
+          ? InkWell(
+              onTap: () => _showDiagram(context, widget.state, widget.source),
+              child: image,
+            )
+          : image;
+    },
+  );
+}
+
+class _ProfileScreen extends StatefulWidget {
+  const _ProfileScreen({required this.state});
+  final AppState state;
+
+  @override
+  State<_ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<_ProfileScreen> {
+  AppState get state => widget.state;
+  late final _name = TextEditingController(text: state.session?.account.name);
+  late final _cmsId = TextEditingController(text: state.session?.account.cmsId);
+  bool _busy = false;
+  String? _status;
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _status = null;
+    });
+    try {
+      await state.updateProfile(_name.text.trim(), _cmsId.text.trim());
+      if (mounted) {
+        setState(
+          () => _status = state.label('Profile saved.', 'प्रोफ़ाइल सेव हो गई।'),
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => _status = state.errorMessage(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _cmsId.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: handbookAppBar(title: Text(state.label('Profile', 'प्रोफ़ाइल'))),
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+        children: [
+          Text(
+            state.label('Name', 'नाम'),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _name,
+            maxLength: 120,
+            enabled: !_busy,
+            textCapitalization: TextCapitalization.words,
+            decoration: InputDecoration(
+              hintText: state.label('Enter your name', 'अपना नाम दर्ज करें'),
+              prefixIcon: const Icon(Icons.person_outline_rounded),
+              counterText: '',
+            ),
+          ),
+          const SizedBox(height: 24),
+          const Text(
+            'CMS ID',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _cmsId,
+            maxLength: 40,
+            enabled: !_busy,
+            decoration: InputDecoration(
+              hintText: state.label(
+                'Enter your CMS ID',
+                'अपनी CMS ID दर्ज करें',
+              ),
+              prefixIcon: const Icon(Icons.badge_outlined),
+              counterText: '',
+            ),
+          ),
+          const SizedBox(height: 28),
+          FilledButton(
+            onPressed: _busy ? null : _save,
+            child: Text(state.label('Save profile', 'प्रोफ़ाइल सेव करें')),
+          ),
+          if (_status != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(_status!),
+            ),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: _busy ? null : state.logout,
+            child: Text(state.label('Sign out', 'लॉग आउट करें')),
+          ),
+        ],
+      ),
+    ),
+  );
+}

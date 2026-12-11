@@ -1,0 +1,25 @@
+{
+  "name": "@blank-app-name/server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --env-file-if-exists=../.env --watch src/index.js",
+    "start": "node --env-file-if-exists=../.env src/index.js",
+    "migrate": "node --env-file-if-exists=../.env src/migrate.js",
+    "account:password": "node --env-file-if-exists=../.env src/set-password.js",
+    "import:tsd": "node --env-file-if-exists=../.env src/import-reference.js",
+    "import:three-phase": "node --env-file-if-exists=../.env src/import-three-phase.js"
+  },
+  "dependencies": {
+    "adm-zip": "^0.6.1",
+    "cheerio": "^1.2.0",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "fuse.js": "^7.5.0",
+    "helmet": "^8.3.0",
+    "mysql2": "^3.22.5",
+    "pg": "^8.23.1",
+    "sanitize-html": "^2.18.2",
+    "zod": "^4.6.7"
+  }
+}
