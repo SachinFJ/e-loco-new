@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import compression from 'compression';
 import express from 'express';
 import helmet from 'helmet';
 import { auth } from './auth.js';
@@ -10,6 +11,7 @@ const app = express();
 app.disable('x-powered-by');
 if (process.env.TRUST_PROXY_HOPS) app.set('trust proxy', Number(process.env.TRUST_PROXY_HOPS));
 app.use(helmet());
+app.use(compression());
 app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
