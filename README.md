@@ -41,7 +41,7 @@ The original archives can also be reimported with `npm.cmd run import:tsd -- <ar
 
 ## Hostinger deployment
 
-Configure the web app with the repository root as its source, Node.js 22 or later, `npm run build` as the build command and `server.js` as the entry point. The API serves the React admin at the same HTTPS origin.
+Configure the web app with the repository root as its source, Node.js 22 or later, and `server.js` as the entry point. The npm install hook builds the React admin, which the API serves at the same HTTPS origin.
 
 Set `DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `ADMIN_EMAILS`, and `TRUST_PROXY_HOPS=1` in the web app settings. Import the catalog into the dedicated database before releasing to users. Check `/api/health` and sign in to the React admin and Android app.
 

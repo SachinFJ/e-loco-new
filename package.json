@@ -4,6 +4,7 @@
   "type": "module",
   "workspaces": ["server", "admin"],
   "scripts": {
+    "postinstall": "npm run build",
     "start": "node --env-file-if-exists=.env server.js",
     "dev:api": "npm run dev --workspace server",
     "dev:admin": "npm run dev --workspace admin",
