@@ -2,10 +2,11 @@ import { createHash, randomBytes } from 'node:crypto';
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
+import { adminEmails } from './bootstrap-admin.js';
 import { pool, transaction } from './db.js';
 import { emailInput, passwordInput, verifyPassword } from './passwords.js';
 
-const adminEmails = new Set((process.env.ADMIN_EMAILS || '').split(',').map((email) => email.trim().toLowerCase()));
+const allowedAdmins = adminEmails();
 const cookieName = 'lectric_loco_admin';
 const cookieFlags = { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: '/api' };
 const loginInput = z.object({
@@ -44,7 +45,7 @@ export function requireSession(audience = 'app') {
       `SELECT u.id, u.email, u.name, u.cms_id FROM app_users u JOIN user_sessions s ON s.user_id = u.id
        WHERE s.token_hash = ? AND s.audience = ? AND s.expires_at > UTC_TIMESTAMP(3)`, [digest, audience],
     );
-    if (!user || (audience === 'admin' && !adminEmails.has(user.email))) {
+    if (!user || (audience === 'admin' && !allowedAdmins.has(user.email))) {
       return res.status(401).json({ error: 'sign_in_required' });
     }
     req.user = user;
@@ -63,7 +64,7 @@ auth.post('/login', loginLimit, async (req, res) => {
     'SELECT id, password_hash FROM app_users WHERE email = ?', [email],
   );
   const valid = await verifyPassword(password, candidate?.password_hash);
-  if (!valid || (audience === 'admin' && !adminEmails.has(email))) {
+  if (!valid || (audience === 'admin' && !allowedAdmins.has(email))) {
     return res.status(401).json({ error: 'invalid_credentials' });
   }
 
@@ -72,8 +73,8 @@ auth.post('/login', loginLimit, async (req, res) => {
   const expiresAt = new Date(Date.now() + days * 86_400_000);
   const result = await transaction(async (client) => {
     const [[user]] = await client.execute(
-      'SELECT id, email, name, cms_id FROM app_users WHERE id = ? AND password_hash = ? LOCK IN SHARE MODE',
-      [candidate.id, candidate.password_hash],
+      'SELECT id, email, name, cms_id FROM app_users WHERE id = ? AND email = ? AND password_hash = ? LOCK IN SHARE MODE',
+      [candidate.id, email, candidate.password_hash],
     );
     if (!user) return null;
     await client.execute(

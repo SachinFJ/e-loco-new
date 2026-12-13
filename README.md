@@ -43,7 +43,11 @@ The original archives can also be reimported with `npm.cmd run import:tsd -- <ar
 
 Configure the web app with the repository root as its source, Node.js 22 or later, and `server.js` as the entry point. The npm install hook builds the React admin, which the API serves at the same HTTPS origin.
 
-Set `DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `ADMIN_EMAILS`, and `TRUST_PROXY_HOPS=1` in the web app settings. Import the catalog into the dedicated database before releasing to users. Check `/api/health` and sign in to the React admin and Android app.
+Set `DB_HOST=127.0.0.1`, `DB_PORT=3306`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, and `TRUST_PROXY_HOPS=1` in the web app settings. Set `ADMIN_EMAIL` and `ADMIN_PASSWORD` for the primary admin, then redeploy. Updating either value on a later deploy preserves the account and ends its existing sessions. The password must be 12–256 characters. Use `ADMIN_EMAILS` for additional admin accounts provisioned with the account command.
+
+To transfer an existing primary admin into this setup, set `ADMIN_PREVIOUS_EMAIL` to its current address on the first deploy. After that deploy succeeds, remove `ADMIN_PREVIOUS_EMAIL` and the legacy `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD_HASH` variables. Remove the primary admin's address from any additional admin list if it was listed there.
+
+Import the catalog into the dedicated database before releasing to users. Check `/api/health` and sign in to the React admin and Android app.
 
 ## Catalog coverage
 

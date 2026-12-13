@@ -4,6 +4,7 @@ import compression from 'compression';
 import express from 'express';
 import helmet from 'helmet';
 import { auth } from './auth.js';
+import { configureAdminAccount } from './bootstrap-admin.js';
 import { admin, catalog } from './catalog.js';
 import { pool } from './db.js';
 
@@ -38,4 +39,5 @@ app.use((error, req, res, next) => {
 
 const host = process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
 const port = Number(process.env.PORT || 8100);
+await configureAdminAccount();
 app.listen(port, host, () => console.log(`Lectric Loco THT API listening on http://${host}:${port}`));
