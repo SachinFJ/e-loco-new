@@ -6,6 +6,6 @@ async function start() {
 }
 
 start().catch((error) => {
-  console.error('Lectric Loco THT startup failed', error.code || error.name);
+  console.error('Electric Loco TSD startup failed', error.code || error.name);
   process.exit(1);
 });

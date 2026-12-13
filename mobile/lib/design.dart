@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'state.dart';
 
 const ink = Color(0xFF161E22);
-const appName = 'Lectric Loco THT';
+const appName = 'Electric Loco TSD';
 const headerInk = Color(0xFF152730);
 const splashInk = Color(0xFF152730);
 const paper = Color(0xFFF7F5EF);

@@ -1,4 +1,4 @@
-# Lectric Loco THT
+# Electric Loco TSD
 
 Android reader in Flutter, Node.js API, MySQL catalog, and React admin. The reader covers Three Phase, Conventional, and EMU/MEMU.
 

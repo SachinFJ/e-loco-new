@@ -1,12 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowLeft, ArrowRight, BookOpen, ChevronRight, Languages, LogOut, Search, TrainFront } from 'lucide-react';
+import {
+  Activity, ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, ChevronLeft,
+  ChevronRight, CircleCheck, Eye, EyeOff, FilePenLine, FileText, FolderOpen, GraduationCap,
+  Languages, LibraryBig, LogOut, Search, TrainFront, X,
+} from 'lucide-react';
+import locomotive from '../../mobile/assets/locomotive-hero.png';
 import './style.css';
 
+const appName = 'Electric Loco TSD';
 const families = {
-  'three-phase': ['Three Phase', 'तीन फेज़'],
-  conventional: ['Conventional', 'कन्वेंशनल'],
-  'emu-memu': ['EMU / MEMU', 'EMU / MEMU'],
+  'three-phase': { label: ['Three Phase', 'तीन फेज़'], icon: Activity },
+  conventional: { label: ['Conventional', 'कन्वेंशनल'], icon: TrainFront },
+  'emu-memu': { label: ['EMU / MEMU', 'EMU / MEMU'], icon: TrainFront },
 };
 const sections = {
   quick: ['Quick troubleshooting', 'शीघ्र दोष निवारण'],
@@ -17,6 +23,7 @@ const sections = {
   instructions: ['Instructions and procedures', 'निर्देश और प्रक्रियाएँ'],
   reference: ['Reference', 'संदर्भ'],
 };
+const emptyFilters = { q: '', family: '', locale: '', kind: 'topic', status: '' };
 
 async function request(path, { signal, method = 'GET', body } = {}) {
   const response = await fetch('/api' + path, {
@@ -25,9 +32,9 @@ async function request(path, { signal, method = 'GET', body } = {}) {
     body: body ? JSON.stringify(body) : undefined,
   });
   if (response.status === 204) return null;
-  const result = await response.json();
-  if (!response.ok) {
-    throw Object.assign(new Error(result.error || 'request_failed'), { status: response.status });
+  const result = await response.json().catch(() => null);
+  if (!response.ok || !result) {
+    throw Object.assign(new Error(result?.error || 'request_failed'), { status: response.status });
   }
   return result;
 }
@@ -36,6 +43,7 @@ function message(err, t) {
   switch (err.message) {
     case 'invalid_credentials': return t('Email or password is incorrect.', 'ईमेल या पासवर्ड गलत है।');
     case 'entry_changed': return t('This entry changed. Reopen it to see the latest version.', 'यह प्रविष्टि बदल गई है। नया संस्करण देखने के लिए इसे फिर खोलें।');
+    case 'entry_missing': return t('This topic could not be found.', 'यह विषय नहीं मिला।');
     case 'empty_entry': return t('Add article text or a diagram.', 'लेख का टेक्स्ट या आरेख जोड़ें।');
     case 'invalid_entry': return t('Check the title and content length.', 'शीर्षक और सामग्री की लंबाई जाँचें।');
     case 'too_many_requests': return t('Too many attempts. Try again later.', 'बहुत ज़्यादा प्रयास हुए। कुछ देर बाद फिर कोशिश करें।');
@@ -43,72 +51,83 @@ function message(err, t) {
   }
 }
 
+function Brand({ t }) {
+  return <div className="brand">
+    <span className="brand-icon"><TrainFront size={23} aria-hidden="true" /></span>
+    <span><strong>{appName}</strong><small>{t('Admin', 'व्यवस्थापक')}</small></span>
+  </div>;
+}
+
+function LanguageButton({ t, onClick }) {
+  return <button type="button" className="button secondary language-button" onClick={onClick}
+    aria-label={t('Change language', 'भाषा बदलें')}>
+    <Languages size={17} aria-hidden="true" /><span>{t('हिंदी', 'English')}</span>
+  </button>;
+}
+
 function App() {
   const [locale, setLocale] = useState(localStorage.getItem('tsd.admin.locale') === 'hi' ? 'hi' : 'en');
   const [user, setUser] = useState(undefined);
   const [error, setError] = useState(null);
   const t = (en, hi) => (locale === 'hi' ? hi : en);
-  const run = async (path, options) => {
+
+  const run = useCallback(async (path, options) => {
     try {
       return await request(path, options);
     } catch (err) {
       if (err.status === 401) setUser(null);
       throw err;
     }
-  };
+  }, []);
 
   useEffect(() => {
     const abort = new AbortController();
     request('/auth/admin/me', { signal: abort.signal })
       .then(({ user }) => setUser(user))
       .catch((err) => {
-        if (err.name !== 'AbortError') {
-          setUser(null);
-          if (err.status !== 401) setError(err);
-        }
+        if (err.name === 'AbortError') return;
+        setUser(null);
+        if (err.status !== 401) setError(err);
       });
     return () => abort.abort();
   }, []);
 
-  function changeLanguage() {
-    const language = locale === 'en' ? 'hi' : 'en';
-    document.documentElement.lang = language;
-    localStorage.setItem('tsd.admin.locale', language);
-    setLocale(language);
-  }
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    localStorage.setItem('tsd.admin.locale', locale);
+  }, [locale]);
 
-  useEffect(() => { document.documentElement.lang = locale; }, [locale]);
+  const changeLanguage = () => setLocale((current) => current === 'en' ? 'hi' : 'en');
 
   async function signOut() {
     try {
       await run('/auth/admin/logout', { method: 'POST' });
       setUser(null);
+      setError(null);
     } catch (err) {
-      setError(err);
+      if (err.status !== 401) setError(err);
     }
   }
 
-  return <>
-    <header className="masthead">
-      <div className="masthead-inner">
-        <div className="brand"><span className="brand-icon"><TrainFront size={21} /></span>Lectric Loco THT</div>
-        <div className="masthead-actions">
-          <button type="button" className="plain" onClick={changeLanguage}
-            aria-label={t('Change language', 'भाषा बदलें')}><Languages size={18} />{t('हिंदी', 'English')}</button>
-          {user && <button type="button" className="plain" onClick={signOut}><LogOut size={17} />{t('Sign out', 'लॉग आउट')}</button>}
-        </div>
-      </div>
-    </header>
-    {error && <div className="global-error" role="alert">{message(error, t)}</div>}
-    {user === undefined ? <main className="shell"><p role="status">{t('Loading…', 'लोड हो रहा है…')}</p></main>
-      : user ? <Workspace t={t} run={run} user={user} />
-      : <Login t={t} onLogin={(value) => { setError(null); setUser(value); }} />}
-  </>;
+  if (user) return <Workspace t={t} run={run} user={user} error={error}
+    changeLanguage={changeLanguage} signOut={signOut} />;
+
+  return <main className="auth-layout">
+    <div className="auth-visual">
+      <img src={locomotive} alt="" fetchPriority="high" />
+    </div>
+    <div className="auth-side">
+      <header className="auth-header"><Brand t={t} /><LanguageButton t={t} onClick={changeLanguage} /></header>
+      {user === undefined ? <div className="auth-body" role="status">{t('Checking your session…', 'आपका सेशन जाँचा जा रहा है…')}</div>
+        : <Login t={t} sessionError={error} onLogin={(value) => { setError(null); setUser(value); }} />}
+    </div>
+  </main>;
 }
 
-function Login({ t, onLogin }) {
+function Login({ t, sessionError, onLogin }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
@@ -129,146 +148,321 @@ function Login({ t, onLogin }) {
     }
   }
 
-  return <main className="login">
-    <form className="panel login-card" onSubmit={submit}>
-      <span className="login-symbol"><BookOpen size={24} /></span>
-      <h1>{t('THT admin sign-in', 'THT व्यवस्थापक लॉगिन')}</h1>
-      <label>{t('Email address', 'ईमेल पता')}
-        <input required type="email" autoComplete="username" value={email} maxLength={254}
-          disabled={busy} onChange={(event) => setEmail(event.target.value)} />
-      </label>
-      <label>{t('Password', 'पासवर्ड')}
-        <input required type="password" autoComplete="current-password" value={password} maxLength={256}
-          disabled={busy} onChange={(event) => setPassword(event.target.value)} />
-      </label>
-      {error && <p className="error" role="alert">{message(error, t)}</p>}
-      <button className="primary" disabled={busy}>{busy ? t('Please wait…', 'कृपया रुकें…')
-        : t('Sign in', 'लॉगिन करें')}</button>
+  return <div className="auth-body">
+    <form className="login-card" onSubmit={submit}>
+      <h1>{t('Admin sign-in', 'व्यवस्थापक लॉगिन')}</h1>
+      <div className="login-fields">
+        <label className="field">{t('Email address', 'ईमेल पता')}
+          <input autoFocus required type="email" autoComplete="username" value={email} maxLength={254}
+            disabled={busy} onChange={(event) => setEmail(event.target.value)} />
+        </label>
+        <div className="field">
+          <label htmlFor="login-password">{t('Password', 'पासवर्ड')}</label>
+          <div className="password-field">
+            <input id="login-password" required type={visible ? 'text' : 'password'} autoComplete="current-password"
+              value={password} maxLength={256} disabled={busy} onChange={(event) => setPassword(event.target.value)} />
+            <button type="button" className="icon-button" aria-label={visible ? t('Hide password', 'पासवर्ड छिपाएँ')
+              : t('Show password', 'पासवर्ड दिखाएँ')} onClick={() => setVisible(!visible)}>
+              {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
+        </div>
+      </div>
+      {(error || sessionError) && <p className="notice error" role="alert">{message(error || sessionError, t)}</p>}
+      <button className="button primary sign-in" disabled={busy}>
+        {busy ? t('Signing in…', 'लॉगिन हो रहा है…') : t('Sign in', 'लॉगिन करें')}<ArrowRight size={17} />
+      </button>
     </form>
-  </main>;
+  </div>;
 }
 
-function Workspace({ t, run, user }) {
-  const [filters, setFilters] = useState({ q: '', family: '', locale: '', status: '' });
+function StatePill({ published, t }) {
+  return <span className={published ? 'state-pill published' : 'state-pill draft'}>
+    <span aria-hidden="true" />{published ? t('Published', 'प्रकाशित') : t('Draft', 'ड्राफ़्ट')}
+  </span>;
+}
+
+function Workspace({ t, run, user, error: sessionError, changeLanguage, signOut }) {
+  const [filters, setFilters] = useState(emptyFilters);
   const [page, setPage] = useState(1);
   const [result, setResult] = useState(null);
   const [selected, setSelected] = useState(null);
+  const [dirty, setDirty] = useState(false);
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(true);
 
   useEffect(() => {
     const abort = new AbortController();
+    setBusy(true);
+    setError(null);
     const timeout = setTimeout(() => {
       const params = new URLSearchParams({ page: String(page) });
       Object.entries(filters).filter(([, value]) => value).forEach(([key, value]) => params.set(key, value));
-      setBusy(true);
       run('/admin/entries?' + params, { signal: abort.signal })
-        .then((next) => { setResult(next); setError(null); })
-        .catch((err) => { if (err.name !== 'AbortError') setError(err); })
+        .then((next) => {
+          if (abort.signal.aborted) return;
+          const last = Math.max(1, Math.ceil(next.total / next.pageSize));
+          if (page > last) setPage(last);
+          else setResult(next);
+        })
+        .catch((err) => { if (!abort.signal.aborted) setError(err); })
         .finally(() => { if (!abort.signal.aborted) setBusy(false); });
-    }, 180);
+    }, filters.q ? 180 : 0);
     return () => { clearTimeout(timeout); abort.abort(); };
-  }, [filters, page, revision]); // run only changes identity when the parent renders.
+  }, [filters, page, revision, run]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  function leave(action) {
+    if (dirty && !window.confirm(t('Discard unsaved changes?', 'बिना सेव किए बदलाव हटाएँ?'))) return;
+    action();
+  }
 
   function filter(key, value) {
     setPage(1);
     setFilters((current) => ({ ...current, [key]: value }));
   }
 
-  if (selected) return <Editor key={selected} id={selected} t={t} run={run}
-    onClose={() => setSelected(null)} onNavigate={setSelected}
-    onSaved={() => setRevision((value) => value + 1)} />;
+  function browse(family, kind = 'topic') {
+    leave(() => {
+      setDirty(false);
+      setSelected(null);
+      setPage(1);
+      setFilters({ ...emptyFilters, family, kind });
+      window.scrollTo({ top: 0 });
+    });
+  }
 
-  return <main className="shell">
-    <div className="page-heading">
-      <div><h1>{t('TSD library', 'TSD निर्देशिका')}</h1>
-        <p>{t('Review and publish locomotive troubleshooting content.', 'लोकोमोटिव दोष निवारण सामग्री की समीक्षा करें और प्रकाशित करें।')}</p></div>
-      <span className="account">{user.email}</span>
-    </div>
-    <section className="panel">
-      <div className="filters">
-        <label className="search-field"><Search size={18} /><input maxLength={100} type="search"
-          aria-label={t('Search topics', 'विषय खोजें')} placeholder={t('Search by fault code or title', 'फ़ॉल्ट कोड या शीर्षक खोजें')}
-          value={filters.q} onChange={(event) => filter('q', event.target.value)} /></label>
-        <select aria-label={t('Locomotive type', 'लोको का प्रकार')} value={filters.family} onChange={(event) => filter('family', event.target.value)}>
-          <option value="">{t('All locomotive types', 'सभी लोको प्रकार')}</option>
-          {Object.entries(families).map(([key, labels]) => <option key={key} value={key}>{t(...labels)}</option>)}
-        </select>
-        <select aria-label={t('Language', 'भाषा')} value={filters.locale} onChange={(event) => filter('locale', event.target.value)}>
-          <option value="">{t('All languages', 'सभी भाषाएँ')}</option><option value="en">English</option><option value="hi">हिंदी</option>
-        </select>
-        <select aria-label={t('Status', 'स्थिति')} value={filters.status} onChange={(event) => filter('status', event.target.value)}>
-          <option value="">{t('All statuses', 'सभी स्थितियाँ')}</option>
-          <option value="published">{t('Published', 'प्रकाशित')}</option><option value="draft">{t('Draft', 'ड्राफ़्ट')}</option>
-        </select>
-      </div>
-      {error && <p className="error inset" role="alert">{message(error, t)}</p>}
-      {busy && !result ? <p className="inset" role="status">{t('Loading topics…', 'विषय लोड हो रहे हैं…')}</p>
-        : result?.rows.length ? <div className="table-wrap">
-          <table>
-            <thead><tr><th>{t('Topic', 'विषय')}</th><th>{t('Locomotive type', 'लोको का प्रकार')}</th>
-              <th>{t('Language', 'भाषा')}</th><th>{t('Status', 'स्थिति')}</th></tr></thead>
-            <tbody>{result.rows.map((entry) => <tr key={entry.id}>
-              <td><button type="button" className="entry-link" onClick={() => setSelected(entry.id)}>
-                {entry.title}<ChevronRight size={16} /></button>
-                {entry.code && <span className="fault-code">{entry.code}</span>}</td>
-              <td>{t(...families[entry.family])}<span className="subline">{t(...sections[entry.section])}</span></td>
-              <td>{entry.locale === 'hi' ? 'हिंदी' : 'English'}</td>
-              <td><span className={entry.published ? 'state published' : 'state'}>
-                {entry.published ? t('Published', 'प्रकाशित') : t('Draft', 'ड्राफ़्ट')}</span></td>
-            </tr>)}</tbody>
-          </table>
-        </div> : !error && <p className="inset">{t('No matching topics.', 'कोई मिलता-जुलता विषय नहीं मिला।')}</p>}
-      {result && <footer className="pagination">
-        <span>{t(`${result.total} entries`, `${result.total} प्रविष्टियाँ`)}</span>
-        <div className="inline-actions">
-          <button type="button" className="secondary" disabled={busy || page === 1}
-            onClick={() => setPage(page - 1)}><ArrowLeft size={16} />{t('Previous', 'पिछला')}</button>
-          <button type="button" className="secondary" disabled={busy || page * result.pageSize >= result.total}
-            onClick={() => setPage(page + 1)}>{t('Next', 'अगला')}<ArrowRight size={16} /></button>
+  function openTopic(id) {
+    if (id === selected) return;
+    leave(() => {
+      setDirty(false);
+      setSelected(id);
+      window.scrollTo({ top: 0 });
+    });
+  }
+
+  const location = selected ? t('Edit topic', 'विषय संपादित करें')
+    : filters.kind === 'quiz' ? t('Quiz bank', 'क्विज़ संग्रह') : t('Library', 'लाइब्रेरी');
+
+  return <div className="workspace">
+    <aside className="rail">
+      <Brand t={t} />
+      <nav className="rail-nav" aria-label={t('Catalog navigation', 'कैटलॉग नेविगेशन')}>
+        <NavButton active={filters.kind === 'topic' && !filters.family} icon={LibraryBig} onClick={() => browse('')}>
+          {t('Content library', 'सामग्री लाइब्रेरी')}
+        </NavButton>
+        <NavButton active={filters.kind === 'quiz'} icon={GraduationCap} onClick={() => browse('', 'quiz')}>
+          {t('Quiz bank', 'क्विज़ संग्रह')}
+        </NavButton>
+        <span className="nav-label">{t('Locomotive types', 'लोको के प्रकार')}</span>
+        {Object.entries(families).map(([key, family]) =>
+          <NavButton key={key} active={filters.kind === 'topic' && filters.family === key} icon={family.icon} onClick={() => browse(key)}>
+            {t(...family.label)}
+          </NavButton>
+        )}
+      </nav>
+    </aside>
+    <div className="workspace-body">
+      <header className="topbar">
+        <div className="topbar-path">
+          <span>{t('Catalog', 'कैटलॉग')}</span><ChevronRight size={15} />
+          <strong>{location}</strong>
         </div>
-      </footer>}
-    </section>
-  </main>;
+        <div className="topbar-actions">
+          <LanguageButton t={t} onClick={changeLanguage} />
+          <div className="account">
+            <span className="avatar" aria-hidden="true">{user.email.slice(0, 2).toUpperCase()}</span>
+            <span className="account-email" title={user.email}>{user.email}</span>
+          </div>
+          <button type="button" className="icon-button sign-out" aria-label={t('Sign out', 'लॉग आउट')}
+            title={t('Sign out', 'लॉग आउट')} onClick={() => leave(signOut)}><LogOut size={19} /></button>
+        </div>
+      </header>
+      <main className="content">
+        {sessionError && <p className="notice error" role="alert">{message(sessionError, t)}</p>}
+        {selected ? <Editor key={selected} id={selected} t={t} run={run} onClose={() => openTopic(null)}
+          onNavigate={openTopic} dirty={dirty} onDirty={setDirty}
+          onSaved={() => setRevision((value) => value + 1)} />
+          : <Library t={t} filters={filters} filter={filter} page={page} setPage={setPage}
+            result={result} busy={busy} error={error} onOpen={openTopic} />}
+      </main>
+    </div>
+  </div>;
 }
 
-function Editor({ id, t, run, onClose, onNavigate, onSaved }) {
+function NavButton({ active, icon: Icon, onClick, children }) {
+  return <button type="button" className={'nav-link' + (active ? ' active' : '')}
+    aria-current={active ? 'page' : undefined} onClick={onClick}>
+    <Icon size={18} aria-hidden="true" /><span>{children}</span>
+  </button>;
+}
+
+function Library({ t, filters, filter, page, setPage, result, busy, error, onOpen }) {
+  const quiz = filters.kind === 'quiz';
+  const scope = quiz ? t('Quiz bank', 'क्विज़ संग्रह')
+    : filters.family ? t(...families[filters.family].label) : t('Content library', 'सामग्री लाइब्रेरी');
+  const number = new Intl.NumberFormat(t('en-IN', 'hi-IN'));
+  const stats = [
+    ['', quiz ? t('Questions', 'सवाल') : t('Catalog entries', 'कैटलॉग प्रविष्टियाँ'), result?.summary?.total, quiz ? GraduationCap : LibraryBig],
+    ['published', t('Published', 'प्रकाशित'), result?.summary?.published, CircleCheck],
+    ['draft', t('Drafts', 'ड्राफ़्ट'), result?.summary?.draft, FilePenLine],
+  ];
+
+  return <>
+    <section className="library-hero">
+      <img src={locomotive} alt="" fetchPriority="high" />
+      <div className="hero-copy">
+        <h1>{scope}</h1>
+        <p>{quiz ? t('Find quiz questions and manage their publication.', 'क्विज़ के सवाल खोजें और उनका प्रकाशन तय करें।')
+          : t('Find, edit and publish locomotive troubleshooting topics.', 'लोकोमोटिव दोष निवारण विषय खोजें, संपादित करें और प्रकाशित करें।')}</p>
+      </div>
+    </section>
+    <div className="stat-grid">
+      {stats.map(([status, label, count, Icon]) =>
+        <button key={status} type="button" className="stat-card" aria-pressed={filters.status === status}
+          onClick={() => filter('status', status)}>
+          <span className={'stat-icon ' + (status || 'total')}><Icon size={20} aria-hidden="true" /></span>
+          <span className="stat-copy"><small>{label}</small><strong>{count == null ? '—' : number.format(count)}</strong></span>
+          <ArrowRight size={16} className="stat-arrow" aria-hidden="true" />
+        </button>
+      )}
+    </div>
+    <section className="surface listing" aria-labelledby="topics-heading">
+      <div className="listing-head">
+        <h2 id="topics-heading">{quiz ? t('Questions', 'सवाल') : t('Topics', 'विषय')}</h2>
+        {result && !busy && !error && <span className="result-count">{number.format(result.total)} {t('results', 'नतीजे')}</span>}
+      </div>
+      <div className="filters">
+        <div className="search-field">
+          <Search size={19} aria-hidden="true" />
+          <input maxLength={100} type="search" aria-label={t('Search topics', 'विषय खोजें')}
+            placeholder={t('Search by fault code or title', 'फ़ॉल्ट कोड या शीर्षक खोजें')}
+            value={filters.q} onChange={(event) => filter('q', event.target.value)} />
+          {filters.q && <button type="button" className="icon-button" aria-label={t('Clear search', 'खोज साफ़ करें')}
+            onClick={() => filter('q', '')}><X size={16} /></button>}
+        </div>
+        <Select label={t('Locomotive type', 'लोको का प्रकार')} value={filters.family} onChange={(value) => filter('family', value)}>
+          <option value="">{t('All types', 'सभी प्रकार')}</option>
+          {Object.entries(families).map(([key, family]) => <option key={key} value={key}>{t(...family.label)}</option>)}
+        </Select>
+        <Select label={t('Language', 'भाषा')} value={filters.locale} onChange={(value) => filter('locale', value)}>
+          <option value="">{t('All languages', 'सभी भाषाएँ')}</option><option value="en">English</option><option value="hi">हिंदी</option>
+        </Select>
+        <Select label={t('Status', 'स्थिति')} value={filters.status} onChange={(value) => filter('status', value)}>
+          <option value="">{t('All statuses', 'सभी स्थितियाँ')}</option>
+          <option value="published">{t('Published', 'प्रकाशित')}</option><option value="draft">{t('Draft', 'ड्राफ़्ट')}</option>
+        </Select>
+      </div>
+      {error && <p className="notice error listing-error" role="alert">{message(error, t)}</p>}
+      <div className="results" aria-busy={busy}>
+        {busy && !result ? <p className="empty-state" role="status">{t('Loading topics…', 'विषय लोड हो रहे हैं…')}</p>
+          : result?.rows.length && !error ? <TopicTable t={t} rows={result.rows} onOpen={onOpen} />
+          : !error && <div className="empty-state"><FolderOpen size={28} aria-hidden="true" />
+            <strong>{t('No matching topics', 'कोई मिलता-जुलता विषय नहीं मिला')}</strong></div>}
+      </div>
+      {result && !error && <div className="pagination">
+        <span>{result.total ? number.format((result.page - 1) * result.pageSize + 1) + '–'
+          + number.format(Math.min(result.page * result.pageSize, result.total)) + t(' of ', ' / ') + number.format(result.total)
+          : t('0 topics', '0 विषय')}</span>
+        <div className="actions">
+          <button type="button" className="button secondary" disabled={busy || page === 1} onClick={() => setPage(page - 1)}>
+            <ChevronLeft size={17} />{t('Previous', 'पिछला')}
+          </button>
+          <button type="button" className="button secondary" disabled={busy || page * result.pageSize >= result.total}
+            onClick={() => setPage(page + 1)}>{t('Next', 'अगला')}<ChevronRight size={17} /></button>
+        </div>
+      </div>}
+    </section>
+  </>;
+}
+
+function Select({ label, value, onChange, children }) {
+  return <div className="select-field">
+    <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>{children}</select>
+    <ChevronDown size={15} aria-hidden="true" />
+  </div>;
+}
+
+function TopicTable({ t, rows, onOpen }) {
+  return <table className="topic-table">
+    <thead><tr>
+      <th scope="col">{t('Topic', 'विषय')}</th><th scope="col" className="family-column">{t('Locomotive', 'लोको')}</th>
+      <th scope="col" className="language-column">{t('Language', 'भाषा')}</th><th scope="col">{t('Status', 'स्थिति')}</th>
+    </tr></thead>
+    <tbody>{rows.map((entry) => <tr key={entry.id}>
+      <td>
+        <button type="button" lang={entry.locale} className="entry-link" onClick={() => onOpen(entry.id)}>
+          <span className="file-icon"><FileText size={17} aria-hidden="true" /></span>
+          <span className="entry-title">{entry.title}{entry.code && <span className="fault-code">{entry.code}</span>}</span>
+          <ChevronRight size={17} className="entry-arrow" aria-hidden="true" />
+        </button>
+        <small className="mobile-meta">{t(...families[entry.family].label)} · {entry.locale === 'hi' ? 'हिंदी' : 'English'}</small>
+      </td>
+      <td className="family-column">{t(...families[entry.family].label)}<small className="subline">{t(...sections[entry.section])}</small></td>
+      <td className="language-column">{entry.locale === 'hi' ? 'हिंदी' : 'English'}</td>
+      <td><StatePill t={t} published={entry.published} /></td>
+    </tr>)}</tbody>
+  </table>;
+}
+
+function Editor({ id, t, run, onClose, onNavigate, dirty, onDirty, onSaved }) {
   const [entry, setEntry] = useState(null);
   const [saved, setSaved] = useState(null);
   const [translations, setTranslations] = useState([]);
   const [error, setError] = useState(null);
   const [status, setStatus] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState('edit');
+  const heading = useRef(null);
+  const active = useRef(false);
   const resource = '/admin/entries/' + encodeURIComponent(id);
+
   useEffect(() => {
     const abort = new AbortController();
+    active.current = true;
+    heading.current?.focus();
     run(resource, { signal: abort.signal })
-      .then((result) => { setEntry(result.entry); setSaved(result.entry); setTranslations(result.translations); })
-      .catch((err) => { if (err.name !== 'AbortError') setError(err); });
-    return () => abort.abort();
-  }, [resource]);
+      .then((result) => {
+        if (abort.signal.aborted) return;
+        setEntry(result.entry);
+        setSaved(result.entry);
+        setTranslations(result.translations);
+      })
+      .catch((err) => { if (!abort.signal.aborted) setError(err); });
+    return () => {
+      active.current = false;
+      abort.abort();
+    };
+  }, [resource, run]);
 
-  const change = (key, value) => {
+  function change(key, value) {
     setEntry((current) => ({ ...current, [key]: value }));
+    onDirty(true);
     setStatus(false);
-  };
-  const changed = entry !== saved;
-  const leave = (action) => {
-    if (!changed || window.confirm(t('Discard unsaved changes?', 'बिना सेव किए बदलाव हटाएँ?'))) action();
-  };
+  }
 
   async function save(event) {
     event.preventDefault();
+    if (busy || !dirty) return;
     setBusy(true);
     setError(null);
     setStatus(false);
     try {
       const { title, code, family, section, html, published, editedAt } = entry;
       const result = await run(resource, { method: 'PATCH', body: { title, code, family, section, html, published, editedAt } });
-      setEntry(result.entry);
-      setSaved(result.entry);
-      setStatus(true);
+      if (active.current) {
+        setEntry(result.entry);
+        setSaved(result.entry);
+        onDirty(false);
+        setStatus(true);
+      }
       onSaved();
     } catch (err) {
       setError(err);
@@ -277,56 +471,91 @@ function Editor({ id, t, run, onClose, onNavigate, onSaved }) {
     }
   }
 
-  return <main className="shell">
-    <button type="button" className="plain back" onClick={() => leave(onClose)}><ArrowLeft size={17} />{t('TSD library', 'TSD निर्देशिका')}</button>
-    <h1>{t('Edit topic', 'विषय संपादित करें')}</h1>
-    {error && <p className="error" role="alert">{message(error, t)}</p>}
-    {entry ? <div className="editor-grid">
-      <form className="panel edit-form" onSubmit={save}>
-        <div className="entry-meta">
-          <strong>{entry.locale === 'hi' ? 'हिंदी' : 'English'}</strong>
-          {translations.map((translation) => <button key={translation.id} type="button" className="plain"
-            onClick={() => leave(() => onNavigate(translation.id))}>{t('Open', 'खोलें')} {translation.locale === 'hi' ? 'हिंदी' : 'English'}<ChevronRight size={16} /></button>)}
-        </div>
-        <label>{t('Title', 'शीर्षक')}<input required maxLength={350} value={entry.title}
-          onChange={(event) => change('title', event.target.value)} /></label>
-        <label>{t('Fault code', 'फ़ॉल्ट कोड')}<input maxLength={40} value={entry.code}
-          onChange={(event) => change('code', event.target.value)} /></label>
-        <div className="two-fields">
-          <label>{t('Locomotive type', 'लोको का प्रकार')}<select value={entry.family}
-            onChange={(event) => change('family', event.target.value)}>
-            {Object.entries(families).map(([key, labels]) => <option key={key} value={key}>{t(...labels)}</option>)}
-          </select></label>
-          <label>{t('Section', 'सेक्शन')}<select value={entry.section} onChange={(event) => change('section', event.target.value)}>
-            {Object.entries(sections).map(([key, labels]) => <option key={key} value={key}>{t(...labels)}</option>)}
-          </select></label>
-        </div>
-        <label>{t('Article content (HTML)', 'लेख की सामग्री (HTML)')}
-          <textarea required maxLength={170000} rows={13} value={entry.html}
-            onChange={(event) => change('html', event.target.value)} /></label>
-        <label className="check"><input type="checkbox" checked={entry.published}
-          onChange={(event) => change('published', event.target.checked)} />{t('Published in the app', 'ऐप में प्रकाशित')}</label>
-        <div className="inline-actions">
-          <button type="submit" className="primary" disabled={busy || !changed}>{busy ? t('Saving…', 'सेव हो रहा है…') : t('Save changes', 'बदलाव सेव करें')}</button>
-          {status && <span className="success" role="status">{t('Changes saved.', 'बदलाव सेव हो गए।')}</span>}
-        </div>
-      </form>
-      <aside className="panel preview">
-        <h2>{t('Saved preview', 'सेव किया गया प्रीव्यू')}</h2>
-        <h3>{saved.title}</h3>
-        <div className="article" lang={saved.locale} onClick={(event) => {
-          const href = event.target.closest('a')?.getAttribute('href');
-          if (href?.startsWith('article/')) {
-            event.preventDefault();
-            leave(() => onNavigate(decodeURIComponent(href.slice(8))));
-          }
-        }} dangerouslySetInnerHTML={{
-          __html: saved.html.replace(/(["'])media\/([0-9a-f]{64})\1/g, '$1/api/admin/media/$2$1'),
-        }} />
-        <p className="source">{saved.source}<br />{saved.sourceFile}</p>
-      </aside>
-    </div> : !error && <p role="status">{t('Loading topic…', 'विषय लोड हो रहा है…')}</p>}
-  </main>;
+  return <>
+    <button type="button" className="button back-button" disabled={busy} onClick={onClose}>
+      <ArrowLeft size={18} />{t('Content library', 'सामग्री लाइब्रेरी')}
+    </button>
+    <div className="editor-heading">
+      <h1 ref={heading} tabIndex={-1}>{t('Edit topic', 'विषय संपादित करें')}</h1>
+      {entry && <StatePill t={t} published={saved.published} />}
+    </div>
+    {error && <p className="notice error" role="alert">{message(error, t)}</p>}
+    {entry ? <>
+      <div className="editor-switch" aria-label={t('Editor view', 'एडिटर दृश्य')}>
+        <button type="button" className="button secondary" aria-pressed={view === 'edit'}
+          onClick={() => setView('edit')}><FilePenLine size={16} />{t('Edit', 'संपादित करें')}</button>
+        <button type="button" className="button secondary" aria-pressed={view === 'preview'}
+          onClick={() => setView('preview')}><Eye size={16} />{t('Saved preview', 'सेव किया गया प्रीव्यू')}</button>
+      </div>
+      <div className={'editor-grid view-' + view}>
+        <form className="surface edit-form" onSubmit={save}>
+          <header className="editor-card-head">
+            <h2>{t('Topic details', 'विषय का विवरण')}</h2><span className="locale-chip">{entry.locale === 'hi' ? 'हिंदी' : 'English'}</span>
+          </header>
+          <fieldset disabled={busy}>
+            <label className="field">{t('Title', 'शीर्षक')}<input required maxLength={350} value={entry.title}
+              onChange={(event) => change('title', event.target.value)} /></label>
+            <label className="field">{t('Fault code', 'फ़ॉल्ट कोड')}<input maxLength={40} value={entry.code}
+              onChange={(event) => change('code', event.target.value)} /></label>
+            <div className="editor-fields">
+              <div className="field">{t('Locomotive type', 'लोको का प्रकार')}
+                <Select label={t('Locomotive type', 'लोको का प्रकार')} value={entry.family} onChange={(value) => change('family', value)}>
+                  {Object.entries(families).map(([key, family]) => <option key={key} value={key}>{t(...family.label)}</option>)}
+                </Select>
+              </div>
+              <div className="field">{t('Section', 'सेक्शन')}
+                <Select label={t('Section', 'सेक्शन')} value={entry.section} onChange={(value) => change('section', value)}>
+                  {Object.entries(sections).map(([key, labels]) => <option key={key} value={key}>{t(...labels)}</option>)}
+                </Select>
+              </div>
+            </div>
+            <label className="field">{t('Article content (HTML)', 'लेख की सामग्री (HTML)')}
+              <textarea required maxLength={170000} rows={13} value={entry.html} onChange={(event) => change('html', event.target.value)} />
+            </label>
+            <label className="publish-control"><input type="checkbox" checked={entry.published}
+              onChange={(event) => change('published', event.target.checked)} />
+              {t('Published in the app', 'ऐप में प्रकाशित')}</label>
+          </fieldset>
+          <div className="editor-footer">
+            <span role="status">{status ? <><Check size={17} />{t('Changes saved.', 'बदलाव सेव हो गए।')}</>
+              : dirty ? t('Unsaved changes', 'बदलाव अभी सेव नहीं हुए') : null}</span>
+            <button type="submit" className="button primary" disabled={busy || !dirty}>
+              {busy ? t('Saving…', 'सेव हो रहा है…') : t('Save changes', 'बदलाव सेव करें')}
+            </button>
+          </div>
+        </form>
+        <aside className="surface preview">
+          <header className="editor-card-head">
+            <h2><Eye size={19} />{t('Saved preview', 'सेव किया गया प्रीव्यू')}</h2>
+          </header>
+          {translations.length > 0 && <div className="translations">
+            {translations.map((translation) =>
+              <button key={translation.id} type="button" className="button secondary" disabled={busy}
+                onClick={() => onNavigate(translation.id)}>
+                {t('Open', 'खोलें')} {translation.locale === 'hi' ? 'हिंदी' : 'English'}<ChevronRight size={16} />
+              </button>
+            )}
+          </div>}
+          <div className="preview-body" lang={saved.locale}>
+            {saved.code && <span className="fault-code">{saved.code}</span>}
+            <h3>{saved.title}</h3>
+            <div className="article" onClick={(event) => {
+              const href = event.target.closest('a')?.getAttribute('href');
+              if (!href?.startsWith('article/')) return;
+              event.preventDefault();
+              if (busy) return;
+              try { onNavigate(decodeURIComponent(href.slice(8))); } catch (err) {
+                if (!(err instanceof URIError)) throw err;
+              }
+            }} dangerouslySetInnerHTML={{
+              __html: saved.html.replace(/(["'])media\/([0-9a-f]{64})\1/g, '$1/api/admin/media/$2$1'),
+            }} />
+            <div className="article-source"><BookOpen size={16} /><span>{saved.source}<small>{saved.sourceFile}</small></span></div>
+          </div>
+        </aside>
+      </div>
+    </> : !error && <p role="status">{t('Loading topic…', 'विषय लोड हो रहा है…')}</p>}
+  </>;
 }
 
 createRoot(document.getElementById('root')).render(<App />);

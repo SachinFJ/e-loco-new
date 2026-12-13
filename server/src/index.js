@@ -40,4 +40,4 @@ app.use((error, req, res, next) => {
 const host = process.env.HOST || (process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1');
 const port = Number(process.env.PORT || 8100);
 await configureAdminAccount();
-app.listen(port, host, () => console.log(`Lectric Loco THT API listening on http://${host}:${port}`));
+app.listen(port, host, () => console.log(`Electric Loco TSD API listening on http://${host}:${port}`));

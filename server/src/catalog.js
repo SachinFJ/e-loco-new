@@ -55,7 +55,7 @@ async function adminEntries() {
   const [[{ revision }]] = await pool.query('SELECT revision FROM tsd_catalog WHERE id = 1');
   if (searchIndex?.revision === revision) return searchIndex;
   const [rows] = await pool.query(
-    `SELECT id, title, locale, family, section, published, fault_code AS code,
+    `SELECT id, title, locale, family, section, published, fault_code AS code, quiz_data IS NOT NULL AS isQuiz,
       article_key AS "articleKey", edited_at AS "editedAt"
      FROM tsd_entries ORDER BY lower(title), id`,
   );
@@ -77,6 +77,7 @@ const listQuery = z.object({
   q: z.string().trim().max(100).default(''),
   family: z.enum(families).optional(),
   locale: z.enum(['en', 'hi']).optional(),
+  kind: z.enum(['topic', 'quiz']).optional(),
   status: z.enum(['published', 'draft']).optional(),
   page: z.coerce.number().int().min(1).max(1000).default(1),
 });
@@ -84,7 +85,7 @@ const listQuery = z.object({
 admin.get('/entries', async (req, res) => {
   const input = listQuery.safeParse(req.query);
   if (!input.success) return res.status(400).json({ error: 'invalid_filter' });
-  const { q, family, locale, status, page } = input.data;
+  const { q, family, locale, kind, status, page } = input.data;
   const query = titleKey(q);
   const index = await adminEntries();
   const hits = query
@@ -93,10 +94,18 @@ admin.get('/entries', async (req, res) => {
       ...index.fuse.search(query).map(({ item }) => item),
     ].map((entry) => [entry.id, entry])).values()]
     : index.entries;
-  const rows = hits.filter((entry) => (!family || entry.family === family) && (!locale || entry.locale === locale)
-    && (!status || entry.published === (status === 'published')));
+  const matches = hits.filter((entry) => (!family || entry.family === family) && (!locale || entry.locale === locale)
+    && (!kind || Boolean(entry.isQuiz) === (kind === 'quiz')));
+  const published = matches.filter((entry) => entry.published).length;
+  const rows = status ? matches.filter((entry) => entry.published === (status === 'published')) : matches;
   const size = 25;
-  res.json({ total: rows.length, page, pageSize: size, rows: rows.slice((page - 1) * size, page * size) });
+  res.json({
+    total: rows.length,
+    page,
+    pageSize: size,
+    rows: rows.slice((page - 1) * size, page * size),
+    summary: { total: matches.length, published, draft: matches.length - published },
+  });
 });
 
 admin.get('/entries/:id', async (req, res) => {

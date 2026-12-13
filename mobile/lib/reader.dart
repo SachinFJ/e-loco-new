@@ -97,8 +97,8 @@ class LibraryScreen extends StatelessWidget {
                   children: [
                     _DirectoryHeading(
                       state.label(
-                        'Electric locomotive THT',
-                        'इलेक्ट्रिक लोको THT',
+                        'Electric locomotive TSD',
+                        'इलेक्ट्रिक लोको TSD',
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -1226,8 +1226,8 @@ class _SearchScreenState extends State<_SearchScreen> {
                       Flexible(
                         child: Text(
                           state.label(
-                            'Electric locomotive THT',
-                            'इलेक्ट्रिक लोको THT',
+                            'Electric locomotive TSD',
+                            'इलेक्ट्रिक लोको TSD',
                           ),
                           style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(fontWeight: FontWeight.w800),
