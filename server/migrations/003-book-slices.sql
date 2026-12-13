@@ -1,0 +1,9 @@
+CREATE TABLE IF NOT EXISTS book_slice_books (
+  slug VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  title VARCHAR(150) NOT NULL,
+  source_name VARCHAR(255) NOT NULL,
+  source_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  page_count SMALLINT UNSIGNED NOT NULL,
+  document JSON NOT NULL,
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

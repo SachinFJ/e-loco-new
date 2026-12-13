@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
-  Activity, ArrowLeft, ArrowRight, BookOpen, Check, ChevronDown, ChevronLeft,
+  Activity, ArrowLeft, ArrowRight, BookCopy, BookOpen, Check, ChevronDown, ChevronLeft,
   ChevronRight, CircleCheck, Eye, EyeOff, FilePenLine, FileText, FolderOpen, GraduationCap,
   Languages, LibraryBig, LogOut, Search, TrainFront, X,
 } from 'lucide-react';
 import locomotive from '../../mobile/assets/locomotive-hero.png';
+import { BookSlices } from './book-slices.jsx';
 import './style.css';
 
 const appName = 'Electric Loco TSD';
@@ -187,12 +188,14 @@ function Workspace({ t, run, user, error: sessionError, changeLanguage, signOut 
   const [page, setPage] = useState(1);
   const [result, setResult] = useState(null);
   const [selected, setSelected] = useState(null);
+  const [showBooks, setShowBooks] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(true);
 
   useEffect(() => {
+    if (showBooks) return;
     const abort = new AbortController();
     setBusy(true);
     setError(null);
@@ -210,7 +213,7 @@ function Workspace({ t, run, user, error: sessionError, changeLanguage, signOut 
         .finally(() => { if (!abort.signal.aborted) setBusy(false); });
     }, filters.q ? 180 : 0);
     return () => { clearTimeout(timeout); abort.abort(); };
-  }, [filters, page, revision, run]);
+  }, [filters, page, revision, run, showBooks]);
 
   useEffect(() => {
     if (!dirty) return;
@@ -231,10 +234,20 @@ function Workspace({ t, run, user, error: sessionError, changeLanguage, signOut 
 
   function browse(family, kind = 'topic') {
     leave(() => {
+      setShowBooks(false);
       setDirty(false);
       setSelected(null);
       setPage(1);
       setFilters({ ...emptyFilters, family, kind });
+      window.scrollTo({ top: 0 });
+    });
+  }
+
+  function openBooks() {
+    leave(() => {
+      setDirty(false);
+      setSelected(null);
+      setShowBooks(true);
       window.scrollTo({ top: 0 });
     });
   }
@@ -248,22 +261,23 @@ function Workspace({ t, run, user, error: sessionError, changeLanguage, signOut 
     });
   }
 
-  const location = selected ? t('Edit topic', 'विषय संपादित करें')
+  const location = showBooks ? 'Book Slice' : selected ? t('Edit topic', 'विषय संपादित करें')
     : filters.kind === 'quiz' ? t('Quiz bank', 'क्विज़ संग्रह') : t('Library', 'लाइब्रेरी');
 
   return <div className="workspace">
     <aside className="rail">
       <Brand t={t} />
       <nav className="rail-nav" aria-label={t('Catalog navigation', 'कैटलॉग नेविगेशन')}>
-        <NavButton active={filters.kind === 'topic' && !filters.family} icon={LibraryBig} onClick={() => browse('')}>
+        <NavButton active={!showBooks && filters.kind === 'topic' && !filters.family} icon={LibraryBig} onClick={() => browse('')}>
           {t('Content library', 'सामग्री लाइब्रेरी')}
         </NavButton>
-        <NavButton active={filters.kind === 'quiz'} icon={GraduationCap} onClick={() => browse('', 'quiz')}>
+        <NavButton active={!showBooks && filters.kind === 'quiz'} icon={GraduationCap} onClick={() => browse('', 'quiz')}>
           {t('Quiz bank', 'क्विज़ संग्रह')}
         </NavButton>
+        <NavButton active={showBooks} icon={BookCopy} onClick={openBooks}>Book Slice</NavButton>
         <span className="nav-label">{t('Locomotive types', 'लोको के प्रकार')}</span>
         {Object.entries(families).map(([key, family]) =>
-          <NavButton key={key} active={filters.kind === 'topic' && filters.family === key} icon={family.icon} onClick={() => browse(key)}>
+          <NavButton key={key} active={!showBooks && filters.kind === 'topic' && filters.family === key} icon={family.icon} onClick={() => browse(key)}>
             {t(...family.label)}
           </NavButton>
         )}
@@ -287,7 +301,8 @@ function Workspace({ t, run, user, error: sessionError, changeLanguage, signOut 
       </header>
       <main className="content">
         {sessionError && <p className="notice error" role="alert">{message(sessionError, t)}</p>}
-        {selected ? <Editor key={selected} id={selected} t={t} run={run} onClose={() => openTopic(null)}
+        {showBooks ? <BookSlices t={t} run={run} />
+          : selected ? <Editor key={selected} id={selected} t={t} run={run} onClose={() => openTopic(null)}
           onNavigate={openTopic} dirty={dirty} onDirty={setDirty}
           onSaved={() => setRevision((value) => value + 1)} />
           : <Library t={t} filters={filters} filter={filter} page={page} setPage={setPage}

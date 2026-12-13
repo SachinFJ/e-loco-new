@@ -49,6 +49,12 @@ To transfer an existing primary admin into this setup, set `ADMIN_PREVIOUS_EMAIL
 
 Import the catalog into the dedicated database before releasing to users. Check `/api/health` and sign in to the React admin and Android app.
 
+## Book Slice
+
+Book Slice is available in the admin navigation. Its books, chapters, sections, and source-page references are stored in MySQL and served to authenticated admins. It is separate from the catalog the Android app downloads.
+
+Import private extraction manifests with an authenticated `PUT /api/admin/book-slices/<slug>` request containing the JSON document. The manifest includes the source filename and SHA-256, every PDF page, contiguous chapter ranges, and ordered text or table blocks. Re-importing the slug updates that book as a single database operation. Keep source PDFs and extracted imports outside the public repository.
+
 ## Catalog coverage
 
 The reference is *Indian Railways e-Locos TSD v1.1*. Import normalizes headings, lists, tables, and diagram links while preserving technical wording, values, and step order. Browse, search, and article views use the selected language. The source contains the Three Phase, Conventional, and EMU/MEMU library, with WAG-9 within Three Phase. A dedicated WAG-12 catalog needs its own source. For operating procedures, use the applicable official TSD.

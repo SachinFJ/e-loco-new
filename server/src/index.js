@@ -5,6 +5,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { auth } from './auth.js';
 import { configureAdminAccount } from './bootstrap-admin.js';
+import { books } from './books.js';
 import { admin, catalog } from './catalog.js';
 import { pool } from './db.js';
 
@@ -17,6 +18,7 @@ app.use('/api', (req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
 });
+app.use('/api/admin/book-slices', books);
 app.use(express.json({ limit: '200kb' }));
 app.get('/api/health', async (req, res) => {
   await pool.query('SELECT 1');

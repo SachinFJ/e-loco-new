@@ -1,0 +1,50 @@
+.book-shelf > h1 { margin-bottom: 20px; }
+.book-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr)); gap: 13px; }
+.book-tile { display: flex; align-items: center; gap: 14px; min-height: 104px; padding: 16px; text-align: left; width: min(100%, 390px); }
+.book-tile:hover { border-color: #84a898; }
+.book-tile strong { display: block; font-size: 1.1rem; }
+.book-tile small, .book-header p, .book-source, .book-article-head p { color: var(--muted); font-size: .84rem; }
+.book-cover { display: grid; place-items: center; width: 58px; height: 64px; flex-shrink: 0; color: var(--green-dark); background: var(--green-soft); border-radius: 10px; }
+.book-tile-arrow { margin-left: auto; color: var(--muted); }
+.book-header { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding: 18px; margin-bottom: 12px; }
+.book-header h1 { font-size: clamp(1.7rem, 3vw, 2.3rem); }
+.book-header p { margin-top: 5px; }
+.book-source { margin-left: auto; overflow-wrap: anywhere; }
+.book-review { padding: 10px 13px; margin-bottom: 12px; border-radius: 8px; background: #fbf0dc; color: #6d4e20; font-size: .83rem; }
+.book-workspace { display: grid; grid-template-columns: minmax(215px, 290px) minmax(0, 1fr); align-items: start; gap: 12px; }
+.book-index { min-width: 0; overflow: hidden; position: sticky; top: 12px; }
+.book-index-search { display: flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 8px; margin: 12px; padding: 0 9px; color: var(--muted); }
+.book-index-search input { width: 100%; padding: 10px 0; border: 0; outline: none; background: none; font-size: .86rem; }
+.book-index-search:focus-within { outline: 2px solid #357b62; }
+.book-chapter-label { display: grid; gap: 5px; padding: 0 12px 12px; font-size: .78rem; font-weight: 650; }
+.book-chapter-label select { width: 100%; min-height: 39px; border: 1px solid var(--line); border-radius: 8px; padding: 6px; background: #fbfcfa; font-size: .82rem; }
+.book-slice-list, .book-results { display: grid; gap: 3px; padding: 0 8px 9px; max-height: min(59vh, 560px); overflow: auto; }
+.slice-link { display: flex; align-items: baseline; justify-content: space-between; gap: 7px; background: none; padding: 7px 8px; border-radius: 6px; border: 0; color: var(--ink); text-align: start; font-size: .85rem; line-height: 1.37; }
+.slice-link > span { overflow-wrap: anywhere; }
+.slice-link > small, .book-result-count { color: var(--muted); white-space: nowrap; font-size: .72rem; }
+.book-result-count { padding: 4px 8px; }
+.slice-link[aria-current] { color: var(--green-dark); font-weight: 700; }
+.slice-link:hover, .slice-link[aria-current] { background: var(--green-soft); }
+.slice-link.depth-2 { padding-inline-start: 17px; }
+.slice-link.depth-3 { padding-inline-start: 26px; }
+.slice-link.depth-4 { padding-inline-start: 35px; }
+.book-article { padding: clamp(13px, 2.5vw, 25px); min-width: 0; }
+.book-chapter-name { color: var(--green); font-size: .82rem; font-weight: 650; }
+.book-article-head h2 { font-size: clamp(1.2rem, 2.6vw, 1.65rem); line-height: 1.35; margin: 4px 0; overflow-wrap: anywhere; }
+.book-article-head { padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+.book-page-label { color: var(--muted); font-size: .78rem; font-weight: 650; margin: 12px 0 6px; }
+.book-text { white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 3; font-size: .98rem; line-height: 1.65; margin: 5px 0 12px; }
+.book-table-scroll { overflow-x: auto; margin: 8px 0 12px; }
+.book-table { width: 100%; border-collapse: collapse; font-size: .86rem; }
+.book-table td { vertical-align: top; padding: 7px 8px; border: 1px solid var(--line); white-space: pre-wrap; min-width: 44px; }
+.book-table tr:nth-child(odd) { background: #f6f8f5; }
+.book-child-sections { display: grid; gap: 3px; margin-top: 13px; }
+.book-child-sections h3 { font-size: .92rem; padding: 3px 8px; }
+.book-pagination { display: flex; justify-content: space-between; gap: 6px; margin-top: 15px; padding-top: 12px; border-top: 1px solid var(--line); }
+.book-figure-note { display: flex; align-items: center; gap: 6px; color: var(--muted); padding: 9px 0; font-size: .84rem; }
+@media (max-width: 760px) {
+  .book-workspace { display: block; }
+  .book-index { position: static; margin-bottom: 12px; }
+  .book-slice-list, .book-results { max-height: 240px; }
+  .book-header .book-source { flex-basis: 100%; margin-left: 0; }
+}

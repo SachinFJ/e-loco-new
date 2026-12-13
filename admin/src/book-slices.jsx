@@ -1,0 +1,180 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowLeft, BookCopy, BookOpen, ChevronLeft, ChevronRight, FileText, Search } from 'lucide-react';
+import './book-slices.css';
+
+const path = '/admin/book-slices';
+
+function numberRange(from, to) {
+  return from === to ? String(from) : from + '–' + to;
+}
+
+export function BookSlices({ t, run }) {
+  const [shelf, setShelf] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [book, setBook] = useState(null);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    setError(false);
+    if (selected) setBook(null);
+    run(selected ? path + '/' + encodeURIComponent(selected) : path, { signal: abort.signal })
+      .then((data) => {
+        if (abort.signal.aborted) return;
+        if (selected) setBook(data.book);
+        else setShelf(data.books);
+      })
+      .catch(() => { if (!abort.signal.aborted) setError(true); });
+    return () => abort.abort();
+  }, [run, selected]);
+
+  function open(slug) {
+    setSelected(slug);
+    window.scrollTo({ top: 0 });
+  }
+
+  return <>
+    {selected && <button className="button back-button" type="button" onClick={() => open(null)}>
+      <ArrowLeft size={17} />Book Slice
+    </button>}
+    {error ? <p className="notice error" role="alert">{t('The book could not be loaded.', 'किताब लोड नहीं हो सकी।')}</p>
+      : selected ? book ? <BookReader key={selected} book={book} t={t} />
+        : <p role="status">{t('Loading book…', 'किताब लोड हो रही है…')}</p>
+      : <section className="book-shelf" aria-labelledby="book-slice-heading">
+        <h1 id="book-slice-heading">Book Slice</h1>
+        {shelf === null ? <p role="status">{t('Loading books…', 'किताबें लोड हो रही हैं…')}</p>
+          : shelf.length ? <div className="book-grid">
+            {shelf.map((item) => <button className="book-tile surface" type="button" key={item.slug} onClick={() => open(item.slug)}>
+              <span className="book-cover"><BookOpen size={30} aria-hidden="true" /></span>
+              <span><strong>{item.title}</strong><small>{item.pageCount} {t('PDF pages', 'PDF पेज')}</small></span>
+              <ChevronRight size={20} className="book-tile-arrow" aria-hidden="true" />
+            </button>)}
+          </div> : <p>{t('No books have been imported.', 'अभी कोई किताब इंपोर्ट नहीं हुई है।')}</p>}
+      </section>}
+  </>;
+}
+
+function BookReader({ book, t }) {
+  const first = book.chapters.find((chapter) => chapter.number > 0) ?? book.chapters[0];
+  const [chapterNumber, setChapterNumber] = useState(first.number);
+  const [sliceIndex, setSliceIndex] = useState(0);
+  const [query, setQuery] = useState('');
+  const chapter = book.chapters.find((item) => item.number === chapterNumber);
+  const current = chapter.slices[sliceIndex];
+  const ownPage = book.pages[current.page - 1];
+  const pages = new Set([current.page, ...current.blocks.map((block) => block.page)]);
+  const printedPage = (page) => book.pages[page - 1].printed;
+  const chapterFigures = book.pages.slice(chapter.from - 1, chapter.to).filter((page) => page.figureOnly);
+  const reviewPages = book.pages.filter((page) => page.needsReview);
+  const chapterCount = book.chapters.filter((section) => section.number > 0).length;
+  const children = [];
+  for (let next = sliceIndex + 1; next < chapter.slices.length; next++) {
+    const section = chapter.slices[next];
+    if (section.depth <= current.depth) break;
+    if (section.depth === current.depth + 1) children.push({ section, index: next });
+  }
+
+  const results = useMemo(() => {
+    const search = query.trim().normalize('NFC').toLocaleLowerCase();
+    if (!search) return null;
+    const found = [];
+    for (const group of book.chapters) {
+      for (const [index, slice] of group.slices.entries()) {
+        const parts = [slice.title, ...slice.blocks.flatMap((block) => block.type === 'text' ? [block.text] : block.rows.flat())];
+        if (parts.some((text) => text.normalize('NFC').toLocaleLowerCase().includes(search))) {
+          found.push({ group, index, slice });
+        }
+      }
+    }
+    return found;
+  }, [book, query]);
+
+  function select(number, index = 0) {
+    setChapterNumber(number);
+    setSliceIndex(index);
+    setQuery('');
+  }
+
+  return <section className="book-reader">
+    <header className="book-header surface">
+      <span className="book-cover"><BookCopy size={26} aria-hidden="true" /></span>
+      <div><h1>{book.title}</h1><p>{chapterCount} {t('chapters', 'अध्याय')} · {book.pages.length} {t('PDF pages', 'PDF पेज')}</p></div>
+      <span className="book-source">{book.sourceName}</span>
+    </header>
+    {reviewPages.length > 0 && <p className="book-review" role="status">
+      {t('Source comparison pending on PDF pages', 'इन PDF पेजों की मूल प्रति से जाँच बाकी है')} {reviewPages.map((page) => page.number).join(', ')}
+    </p>}
+    <div className="book-workspace">
+      <aside className="book-index surface" aria-label={t('Book navigation', 'किताब नेविगेशन')}>
+        <div className="book-index-search">
+          <Search size={17} aria-hidden="true" />
+          <input type="search" value={query} maxLength={100} aria-label={t('Search this book', 'किताब में खोजें')}
+            placeholder={t('Search this book', 'किताब में खोजें')} onChange={(event) => setQuery(event.target.value)} />
+        </div>
+        {results ? <div className="book-results">
+          {results.length ? <p className="book-result-count">{t('Matching sections', 'मिलते सेक्शन')} ({results.length})</p>
+            : <p className="book-result-count">{t('No matching sections', 'कोई सेक्शन नहीं मिला')}</p>}
+          {results.map(({ group, index, slice }) =>
+            <button type="button" className="slice-link" key={group.number + '-' + index} onClick={() => select(group.number, index)}>
+              <span>{slice.title}</span><small>PDF {slice.page}</small>
+            </button>)}
+        </div> : <>
+          <label className="book-chapter-label">{t('Chapter', 'अध्याय')}
+            <select aria-label={t('Chapter', 'अध्याय')} value={chapterNumber}
+              onChange={(event) => select(Number(event.target.value))}>
+              {book.chapters.map((item) =>
+                <option key={item.number} value={item.number}>{item.number ? item.number + '. ' : ''}{item.title}</option>)}
+            </select>
+          </label>
+          <nav aria-label={t('Chapter sections', 'अध्याय के सेक्शन')} className="book-slice-list">
+            {chapter.slices.map((slice, index) =>
+              <button type="button" key={index} className={'slice-link depth-' + slice.depth}
+                aria-current={index === sliceIndex ? 'page' : undefined} onClick={() => select(chapterNumber, index)}>
+                <span>{slice.title}</span><small>{printedPage(slice.page) ?? 'PDF ' + slice.page}</small>
+              </button>)}
+          </nav>
+        </>}
+      </aside>
+      <article className="book-article surface" lang="hi">
+        <header className="book-article-head">
+          <span className="book-chapter-name">{chapter.number ? t('Chapter ', 'अध्याय ') + chapter.number + ' · ' : ''}{chapter.title}</span>
+          <h2>{current.title}</h2>
+          <p>{t('PDF pages', 'PDF पेज')} {numberRange(ownPage.number, Math.max(...pages))}</p>
+        </header>
+        {current.blocks.length === 0 && ownPage.figureOnly && <p className="book-figure-note"><FileText size={18} />
+          {t('This source section is a figure.', 'मूल किताब में यह सेक्शन एक चित्र है।')}</p>}
+        {current.blocks.map((block, index) => {
+          const newPage = index === 0 || current.blocks[index - 1].page !== block.page;
+          return <React.Fragment key={index}>
+            {newPage && <div className="book-page-label">
+              {t('PDF page', 'PDF पेज')} {block.page}
+              {printedPage(block.page) != null && ' · ' + t('Book page ', 'किताब का पेज ') + printedPage(block.page)}
+            </div>}
+            {block.type === 'text' ? <div className="book-text">{block.text}</div>
+              : <div className="book-table-scroll"><table className="book-table"><tbody>
+                {block.rows.map((row, rowIndex) => <tr key={rowIndex}>
+                  {row.map((cell, cellIndex) => <td key={cellIndex}>{cell}</td>)}
+                </tr>)}
+              </tbody></table></div>}
+          </React.Fragment>;
+        })}
+        {children.length > 0 && <div className="book-child-sections">
+          <h3>{t('Subsections', 'उप-सेक्शन')}</h3>
+          {children.map(({ section, index }) =>
+            <button type="button" className="slice-link" key={index} onClick={() => select(chapterNumber, index)}>
+              <span>{section.title}</span><ChevronRight size={15} aria-hidden="true" />
+            </button>)}
+        </div>}
+        {chapterFigures.length > 0 && <p className="book-figure-note">
+          {t('Figure-only PDF pages in this chapter', 'इस अध्याय में केवल चित्र वाले PDF पेज')} {chapterFigures.map((page) => page.number).join(', ')}
+        </p>}
+        <div className="book-pagination">
+          <button type="button" className="button secondary" disabled={sliceIndex === 0}
+            onClick={() => select(chapterNumber, sliceIndex - 1)}><ChevronLeft size={17} />{t('Previous section', 'पिछला सेक्शन')}</button>
+          <button type="button" className="button secondary" disabled={sliceIndex + 1 === chapter.slices.length}
+            onClick={() => select(chapterNumber, sliceIndex + 1)}>{t('Next section', 'अगला सेक्शन')}<ChevronRight size={17} /></button>
+        </div>
+      </article>
+    </div>
+  </section>;
+}

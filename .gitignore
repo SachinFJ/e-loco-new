@@ -6,5 +6,6 @@ admin/dist/
 server/reference-files/
 data/*.dump
 data/*.sql.gz
+data/book-slices/
 mobile/build/
 *.apk
