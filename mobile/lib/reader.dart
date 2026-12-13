@@ -74,7 +74,7 @@ class LibraryScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: SafeArea(
+      body: ReaderBody(
         child: RefreshIndicator(
           onRefresh: state.refresh,
           edgeOffset: MediaQuery.paddingOf(context).top,
@@ -84,7 +84,7 @@ class LibraryScreen extends StatelessWidget {
             children: [
               if (!state.offline || state.entries.isEmpty)
                 AspectRatio(
-                  aspectRatio: 1.72,
+                  aspectRatio: 2.35,
                   child: Image.asset(
                     'assets/locomotive-hero.png',
                     fit: BoxFit.cover,
@@ -103,12 +103,12 @@ class LibraryScreen extends StatelessWidget {
                         'इलेक्ट्रिक लोको TSD',
                       ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
                     Material(
-                      color: paper,
+                      color: statusPaper,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                        side: const BorderSide(color: outline),
+                        borderRadius: BorderRadius.circular(12),
+                        side: const BorderSide(color: hairline),
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: ListTile(
@@ -130,7 +130,7 @@ class LibraryScreen extends StatelessWidget {
                           style: const TextStyle(
                             color: ink,
                             fontSize: 14,
-                            fontWeight: FontWeight.w500,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                         subtitle: const FaultCode('F0101 P1'),
@@ -808,20 +808,32 @@ class _NavigationGrid extends StatelessWidget {
     builder: (context, constraints) {
       final scaledLabel = MediaQuery.textScalerOf(context).scale(16);
       final singleColumn = constraints.maxWidth < 300 || scaledLabel > 24;
-      final tileHeight = singleColumn
-          ? 78 + scaledLabel * 3.1
-          : ((constraints.maxWidth - 10) * 0.48).clamp(120.0, 180.0);
-      return GridView(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        padding: EdgeInsets.zero,
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: singleColumn ? 1 : 2,
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 10,
-          mainAxisExtent: tileHeight,
-        ),
-        children: children,
+      if (singleColumn) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 10,
+          children: children,
+        );
+      }
+      return Column(
+        spacing: 10,
+        children: [
+          for (var index = 0; index < children.length; index += 2)
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: 10,
+                children: [
+                  Expanded(child: children[index]),
+                  Expanded(
+                    child: index + 1 < children.length
+                        ? children[index + 1]
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+            ),
+        ],
       );
     },
   );
@@ -863,26 +875,26 @@ class _NavigationTile extends StatelessWidget {
             )
           : InkWell(
               onTap: onTap,
-              child: Padding(
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 120),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 10,
+                  horizontal: 10,
+                  vertical: 14,
                 ),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(icon, size: 34, color: ink),
                     const SizedBox(height: 8),
-                    Flexible(
-                      child: Text(
-                        label,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: ink,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          height: 1.17,
-                        ),
+                    Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: ink,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        height: 1.3,
                       ),
                     ),
                   ],
@@ -1046,15 +1058,13 @@ class _EntryList extends StatelessWidget {
               ? FaultCode(entry.code)
               : Text(
                   entry.title,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontWeight: FontWeight.w500,
                     height: 1.25,
                   ),
                 ),
           subtitle: codeFirst
-              ? Text(entry.title, maxLines: 3, overflow: TextOverflow.ellipsis)
+              ? Text(entry.title)
               : details.isEmpty
               ? null
               : Padding(
@@ -1263,36 +1273,16 @@ class _SearchScreenState extends State<_SearchScreen> {
             ],
           ),
           actions: [
-            LanguageSwitch(state: state),
+            LanguageSwitch(state: state, dark: true),
             const SizedBox(width: 12),
           ],
         ),
-        body: SafeArea(
+        body: ReaderBody(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (widget.scope == TsdSearchScope.library)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                  child: Row(
-                    children: [
-                      const RailEmblem(size: 35),
-                      const SizedBox(width: 12),
-                      Flexible(
-                        child: Text(
-                          state.label(
-                            'Electric locomotive TSD',
-                            'इलेक्ट्रिक लोको TSD',
-                          ),
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
                 child: TextField(
                   controller: _query,
                   autocorrect: !widget.scope.byNumber,
@@ -1330,7 +1320,12 @@ class _SearchScreenState extends State<_SearchScreen> {
                   ),
                 )
               else if (_term.isEmpty)
-                Padding(padding: const EdgeInsets.all(20), child: Text(hint))
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+                    child: Text(hint),
+                  ),
+                )
               else
                 Expanded(
                   child: FutureBuilder<_ReaderSearchResults>(
@@ -1354,12 +1349,13 @@ class _SearchScreenState extends State<_SearchScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Padding(
-                              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                              padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
                               child: Text(
                                 state.label(
                                   'Results ($total)',
                                   'नतीजे ($total)',
                                 ),
+                                style: Theme.of(context).textTheme.labelLarge,
                               ),
                             ),
                             Expanded(
@@ -1388,7 +1384,8 @@ class _SearchScreenState extends State<_SearchScreen> {
                           ],
                         );
                       }
-                      return Center(
+                      return SingleChildScrollView(
+                        padding: const EdgeInsets.all(16),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -1469,6 +1466,7 @@ class ArticleScreen extends StatelessWidget {
       }
       final text = Theme.of(context).textTheme;
       return Scaffold(
+        backgroundColor: Colors.white,
         appBar: handbookAppBar(
           title: const Text(appName),
           actions: [
@@ -1478,10 +1476,10 @@ class ArticleScreen extends StatelessWidget {
             ],
           ],
         ),
-        body: SafeArea(
+        body: ReaderBody(
           child: ListView(
             key: ValueKey(entry.id),
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 28),
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
             children: [
               if (entry.code.isNotEmpty) ...[
                 Align(
@@ -1492,9 +1490,11 @@ class ArticleScreen extends StatelessWidget {
               ],
               Text(
                 entry.title,
-                style: text.headlineMedium?.copyWith(
+                style: text.headlineSmall?.copyWith(
                   fontWeight: FontWeight.w800,
                   color: ink,
+                  height: 1.3,
+                  letterSpacing: 0,
                 ),
               ),
               const SizedBox(height: 8),
@@ -1504,10 +1504,11 @@ class ArticleScreen extends StatelessWidget {
                 style: {
                   'body': Style(
                     margin: Margins.zero,
-                    fontSize: FontSize(16),
+                    fontSize: FontSize(17),
                     lineHeight: const LineHeight(1.55),
                     color: ink,
                   ),
+                  'p': Style(margin: Margins.only(top: 0, bottom: 12)),
                   'h2': Style(
                     fontSize: FontSize(20),
                     color: ink,

@@ -98,6 +98,22 @@ AppBar handbookAppBar({Widget? title, List<Widget> actions = const []}) =>
       actions: actions,
     );
 
+class ReaderBody extends StatelessWidget {
+  const ReaderBody({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 680),
+        child: child,
+      ),
+    ),
+  );
+}
+
 class RailEmblem extends StatelessWidget {
   const RailEmblem({super.key, this.size = 32});
   final double size;

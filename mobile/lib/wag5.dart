@@ -148,5 +148,54 @@ class BookBlock {
   String get searchText => text ?? rows!.expand((row) => row).join(' ');
 }
 
+// PDF text retains a newline at the end of each printed line. Keep logical
+// breaks in the reader and let Flutter wrap each paragraph to the screen.
+List<String> bookParagraphs(String source, {bool tableCell = false}) {
+  final paragraphs = <String>[];
+  final lines = <String>[];
+  var previousWasRow = false;
+
+  void flush() {
+    if (lines.isEmpty) return;
+    paragraphs.add(lines.join(' '));
+    lines.clear();
+  }
+
+  for (final raw in source.split(_lineBreak)) {
+    final line = raw.trim();
+    if (line.isEmpty) {
+      flush();
+      continue;
+    }
+    final isRow = line.contains('\t') || _printedDivider.hasMatch(line);
+    if (previousWasRow ||
+        isRow ||
+        _paragraphStart.hasMatch(line) ||
+        (tableCell && _cellLabel.hasMatch(line))) {
+      flush();
+    }
+    lines.add(line.replaceAll(_tabSpacing, '  '));
+    previousWasRow = isRow;
+  }
+  flush();
+  return paragraphs;
+}
+
+final _lineBreak = RegExp(r'\r\n?|\n|\u2028|\u2029');
+final _tabSpacing = RegExp(r' *\t[ \t]*');
+final _printedDivider = RegExp(r'^-{2,}[0OoXx]{2,}-{2,}$');
+final _paragraphStart = RegExp(
+  r'^(?:[•▪●◦➢√]|[-*]\s+|-(?=[\u0900-\u097f])|'
+  r'\(?[0-9०-९]{1,3}\)|[0-9०-९]{1,3}\.(?![0-9०-९])|'
+  r'\(?(?:[a-z]|[ivxlcdm]{2,5}|[कखगघङचछजझटठडढणतथदधनपफबभमयरणलवशषसह])\)|'
+  r'[a-z]\.\s+|'
+  r'(?:नोट|सावधानी|चेतावनी|ध्यान दें|उदाहरण|निवारण|Note|Caution|Warning)\s*[:：–-])',
+  caseSensitive: false,
+);
+final _cellLabel = RegExp(
+  r'^(?:कट\s*(?:इन|आउट)|cut[ -]?(?:in|out))(?=\s|[:–-]|$)',
+  caseSensitive: false,
+);
+
 Iterable<Map<String, Object?>> _objects(Object? value) =>
     (value as List<Object?>).cast<Map<String, Object?>>();

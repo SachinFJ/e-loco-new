@@ -23,7 +23,7 @@ Wag5Book sampleBook() => Wag5Book.fromJson({
           'depth': 1,
           'page': 1,
           'blocks': [
-            {'type': 'text', 'page': 1, 'text': 'स्विच की पोजीशन'},
+            {'type': 'text', 'page': 1, 'text': 'स्विच की\nपोजीशन'},
             {
               'type': 'table',
               'page': 2,
@@ -40,6 +40,32 @@ Wag5Book sampleBook() => Wag5Book.fromJson({
 });
 
 void main() {
+  test('Book text reflows PDF lines and keeps notes and numbered steps', () {
+    const source =
+        'करंट में अंतर होने से व्हील\r\n'
+        'स्लिप आता है। वोल्टेज\r\n'
+        '1.5 kV दर्ज है।\r\n'
+        'नोट :- रिकॉर्ड की\r\n'
+        'जाँच करें।\r\n'
+        '1. पहला बिंदु\r\n'
+        '   जारी है।\r\n'
+        '2) दूसरा बिंदु\r\n\r\n'
+        'अलग अनुच्छेद।';
+
+    expect(bookParagraphs(source), [
+      'करंट में अंतर होने से व्हील स्लिप आता है। वोल्टेज 1.5 kV दर्ज है।',
+      'नोट :- रिकॉर्ड की जाँच करें।',
+      '1. पहला बिंदु जारी है।',
+      '2) दूसरा बिंदु',
+      'अलग अनुच्छेद।',
+    ]);
+    expect(bookParagraphs('पद\tनाम\n1\tअनिल'), ['पद  नाम', '1  अनिल']);
+    expect(bookParagraphs('कट इन 4.0\nकट आउट 3.5', tableCell: true), [
+      'कट इन 4.0',
+      'कट आउट 3.5',
+    ]);
+  });
+
   test('WAG5 indexes the Hindi headings and equipment in source tables', () {
     final book = sampleBook();
     expect(book.find('rotary switch').single.title, 'रोटरी स्विच');
@@ -53,16 +79,23 @@ void main() {
   ) async {
     final state = AppState()..wag5 = sampleBook();
     addTearDown(state.dispose);
-    await tester.binding.setSurfaceSize(const Size(410, 930));
+    await tester.binding.setSurfaceSize(const Size(340, 780));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
       MaterialApp(
         theme: tsdTheme,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(1.35)),
+          child: child!,
+        ),
         home: LibraryScreen(state: state),
       ),
     );
 
     await tester.ensureVisible(find.text('Conventional'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Conventional'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('WAG5 Book'));
@@ -72,8 +105,10 @@ void main() {
     await tester.tap(find.text('रोटरी स्विच'));
     await tester.pumpAndSettle();
 
+    expect(find.text('स्विच की पोजीशन'), findsOneWidget);
     expect(find.text('PDF page 2 · Book page 40'), findsOneWidget);
     expect(find.text('HMCS2'), findsOneWidget);
     expect(find.text('TM 4,5,6'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

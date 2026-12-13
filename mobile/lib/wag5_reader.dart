@@ -55,16 +55,17 @@ class _Wag5BookScreenState extends State<Wag5BookScreen> {
       final book = state.wag5;
       return Scaffold(
         appBar: handbookAppBar(title: Text(book?.title ?? 'WAG5 Book')),
-        body: SafeArea(
+        body: ReaderBody(
           child: book == null
               ? _BookDownload(state: state)
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                       child: TextField(
                         controller: _query,
+                        autocorrect: false,
                         onChanged: (value) {
                           _debounce?.cancel();
                           _debounce = Timer(
@@ -80,17 +81,19 @@ class _Wag5BookScreenState extends State<Wag5BookScreen> {
                             'WAG5 किताब में खोजें',
                           ),
                           prefixIcon: const Icon(Icons.search_rounded),
-                          suffixIcon: IconButton(
-                            tooltip: state.label(
-                              'Clear search',
-                              'खोज साफ़ करें',
-                            ),
-                            icon: const Icon(Icons.close),
-                            onPressed: () {
-                              _query.clear();
-                              _setTerm('');
-                            },
-                          ),
+                          suffixIcon: _query.text.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: state.label(
+                                    'Clear search',
+                                    'खोज साफ़ करें',
+                                  ),
+                                  icon: const Icon(Icons.close),
+                                  onPressed: () {
+                                    _query.clear();
+                                    _setTerm('');
+                                  },
+                                ),
                         ),
                       ),
                     ),
@@ -122,21 +125,39 @@ class _Wag5BookScreenState extends State<Wag5BookScreen> {
                                 }
                                 return ListView.separated(
                                   padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    4,
-                                    16,
-                                    16,
+                                    20,
+                                    8,
+                                    20,
+                                    20,
                                   ),
                                   keyboardDismissBehavior:
                                       ScrollViewKeyboardDismissBehavior.onDrag,
-                                  itemCount: matches.length,
+                                  itemCount: matches.length + 1,
                                   separatorBuilder: (_, _) =>
                                       const Divider(height: 1),
-                                  itemBuilder: (_, index) => Wag5ResultTile(
-                                    state: state,
-                                    book: book,
-                                    slice: matches[index],
-                                  ),
+                                  itemBuilder: (context, index) => index == 0
+                                      ? Padding(
+                                          padding: const EdgeInsets.fromLTRB(
+                                            0,
+                                            4,
+                                            0,
+                                            12,
+                                          ),
+                                          child: Text(
+                                            state.label(
+                                              'Results (${matches.length})',
+                                              'नतीजे (${matches.length})',
+                                            ),
+                                            style: Theme.of(
+                                              context,
+                                            ).textTheme.labelLarge,
+                                          ),
+                                        )
+                                      : Wag5ResultTile(
+                                          state: state,
+                                          book: book,
+                                          slice: matches[index - 1],
+                                        ),
                                 );
                               },
                             ),
@@ -210,16 +231,18 @@ class _ChapterList extends StatelessWidget {
         .where((chapter) => chapter.number > 0)
         .length;
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
       physics: const AlwaysScrollableScrollPhysics(),
       itemCount: book.chapters.length + 1,
       separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (context, index) {
         if (index == 0) {
           return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
-            child: Text(
-              state.label(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: _BookHeading(
+              label: state.label('Conventional', 'कन्वेंशनल'),
+              title: state.label('Table of contents', 'विषय सूची'),
+              detail: state.label(
                 '$chapters chapters · ${book.pages.length} PDF pages · Hindi source',
                 '$chapters अध्याय · ${book.pages.length} PDF पेज · हिंदी मूल',
               ),
@@ -227,21 +250,15 @@ class _ChapterList extends StatelessWidget {
           );
         }
         final chapter = book.chapters[index - 1];
-        return ListTile(
-          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-          leading: const Icon(Icons.menu_book_outlined),
-          title: Text(
-            chapter.number == 0
-                ? chapter.title
-                : '${chapter.number}. ${chapter.title}',
+        return _BookRow(
+          icon: Icons.menu_book_outlined,
+          title: chapter.number == 0
+              ? chapter.title
+              : '${chapter.number}. ${chapter.title}',
+          detail: state.label(
+            'PDF pages ${chapter.from}–${chapter.to}',
+            'PDF पेज ${chapter.from}–${chapter.to}',
           ),
-          subtitle: Text(
-            state.label(
-              'PDF pages ${chapter.from}–${chapter.to}',
-              'PDF पेज ${chapter.from}–${chapter.to}',
-            ),
-          ),
-          trailing: const Icon(Icons.chevron_right_rounded),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) =>
@@ -267,9 +284,9 @@ class _ChapterScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: handbookAppBar(title: Text(book.title)),
-    body: SafeArea(
+    body: ReaderBody(
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
         itemCount: chapter.slices.length + 1,
         separatorBuilder: (_, _) => const Divider(height: 1),
         itemBuilder: (context, index) {
@@ -281,31 +298,28 @@ class _ChapterScreen extends StatelessWidget {
                 .map((page) => page.pdf)
                 .join(', ');
             return Padding(
-              padding: const EdgeInsets.fromLTRB(4, 4, 4, 14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    chapter.title,
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (figures.isNotEmpty)
-                    Text(
-                      state.label(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _BookHeading(
+                label: chapter.number == 0
+                    ? state.label('Contents', 'विषय सूची')
+                    : state.label(
+                        'Chapter ${chapter.number}',
+                        'अध्याय ${chapter.number}',
+                      ),
+                title: chapter.title,
+                detail: figures.isEmpty
+                    ? null
+                    : state.label(
                         'Figure-only PDF pages $figures',
                         'केवल चित्र वाले PDF पेज $figures',
                       ),
-                    ),
-                ],
               ),
             );
           }
           final slice = chapter.slices[index - 1];
           return Padding(
             padding: EdgeInsetsDirectional.only(
-              start: (slice.depth - 1) * 10.0,
+              start: (slice.depth - 1) * 12.0,
             ),
             child: Wag5ResultTile(
               state: state,
@@ -334,19 +348,13 @@ class Wag5ResultTile extends StatelessWidget {
   final bool inChapter;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-    leading: Icon(
-      inChapter ? Icons.description_outlined : Icons.menu_book_outlined,
-    ),
-    title: Text(slice.title),
-    subtitle: Text(
-      [
-        if (!inChapter) slice.chapter,
-        state.label('PDF page ${slice.page}', 'PDF पेज ${slice.page}'),
-      ].join(' · '),
-    ),
-    trailing: const Icon(Icons.chevron_right_rounded),
+  Widget build(BuildContext context) => _BookRow(
+    icon: inChapter ? Icons.description_outlined : Icons.menu_book_outlined,
+    title: slice.title,
+    detail: [
+      if (!inChapter) slice.chapter,
+      state.label('PDF page ${slice.page}', 'PDF पेज ${slice.page}'),
+    ].join(' · '),
     onTap: () => Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => _BookArticle(
@@ -356,6 +364,85 @@ class Wag5ResultTile extends StatelessWidget {
         ),
       ),
     ),
+  );
+}
+
+class _BookHeading extends StatelessWidget {
+  const _BookHeading({required this.label, required this.title, this.detail});
+  final String label, title;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final type = Theme.of(context).textTheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      decoration: BoxDecoration(
+        color: statusPaper,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: hairline),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: type.labelLarge?.copyWith(color: linkInk)),
+          const SizedBox(height: 6),
+          Text(
+            title,
+            style: type.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w800,
+              height: 1.27,
+              letterSpacing: 0,
+            ),
+          ),
+          if (detail != null) ...[
+            const SizedBox(height: 8),
+            Text(detail!, style: type.bodyMedium?.copyWith(color: linkInk)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _BookRow extends StatelessWidget {
+  const _BookRow({
+    required this.icon,
+    required this.title,
+    this.detail,
+    required this.onTap,
+  });
+  final IconData icon;
+  final String title;
+  final String? detail;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    contentPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
+    horizontalTitleGap: 12,
+    leading: Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: statusPaper,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Icon(icon, size: 19, color: linkInk),
+    ),
+    title: Text(
+      title,
+      style: const TextStyle(fontWeight: FontWeight.w700, height: 1.35),
+    ),
+    subtitle: detail == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(detail!, style: const TextStyle(color: linkInk)),
+          ),
+    trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+    onTap: onTap,
   );
 }
 
@@ -378,15 +465,25 @@ class _BookArticle extends StatelessWidget {
 
   Widget _pageLabel(BuildContext context, int number) {
     final printed = book.pages[number - 1].printed;
-    return Padding(
-      padding: const EdgeInsets.only(top: 11, bottom: 7),
-      child: Text(
-        [
-          state.label('PDF page $number', 'PDF पेज $number'),
-          if (printed != null)
-            state.label('Book page $printed', 'किताब का पेज $printed'),
-        ].join(' · '),
-        style: Theme.of(context).textTheme.labelMedium,
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Container(
+        margin: const EdgeInsets.only(top: 18, bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: statusPaper,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          [
+            state.label('PDF page $number', 'PDF पेज $number'),
+            if (printed != null)
+              state.label('Book page $printed', 'किताब का पेज $printed'),
+          ].join(' · '),
+          style: Theme.of(
+            context,
+          ).textTheme.labelMedium?.copyWith(color: linkInk),
+        ),
       ),
     );
   }
@@ -403,80 +500,84 @@ class _BookArticle extends StatelessWidget {
         .takeWhile((item) => item.depth > slice.depth)
         .where((item) => item.depth == slice.depth + 1);
     return Scaffold(
+      backgroundColor: Colors.white,
       appBar: handbookAppBar(title: Text(book.title)),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-          children: [
-            Text(slice.chapter, style: Theme.of(context).textTheme.labelLarge),
-            const SizedBox(height: 5),
-            Text(
-              slice.title,
-              style: Theme.of(
-                context,
-              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
-            ),
-            const Divider(),
-            if (blocks.isEmpty) ...[
-              _pageLabel(context, slice.page),
-              if (book.pages[slice.page - 1].figureOnly)
-                Text(
-                  state.label(
-                    'Figure page in the source PDF.',
-                    'मूल PDF में यह चित्र वाला पेज है।',
+      body: ReaderBody(
+        child: SelectionArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 26),
+            children: [
+              _BookHeading(label: slice.chapter, title: slice.title),
+              if (blocks.isEmpty) ...[
+                _pageLabel(context, slice.page),
+                if (book.pages[slice.page - 1].figureOnly)
+                  Text(
+                    state.label(
+                      'Figure page in the source PDF.',
+                      'मूल PDF में यह चित्र वाला पेज है।',
+                    ),
                   ),
-                ),
-            ],
-            for (final (position, block) in blocks.indexed) ...[
-              if (position == 0 || blocks[position - 1].page != block.page)
-                _pageLabel(context, block.page),
-              if (block.rows case final List<List<String>> rows)
-                _BookTable(rows: rows)
-              else
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 9),
-                  child: SelectableText(
-                    block.text!,
-                    style: const TextStyle(fontSize: 16, height: 1.55),
-                  ),
-                ),
-            ],
-            if (children.isNotEmpty) ...[
-              const Divider(),
-              Text(
-                state.label('Subsections', 'उप-सेक्शन'),
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              for (final child in children)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(child.title),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _open(context, child),
-                ),
-            ],
-            const Divider(),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              children: [
-                TextButton.icon(
-                  onPressed: index == 0
-                      ? null
-                      : () => _open(context, chapter.slices[index - 1]),
-                  icon: const Icon(Icons.chevron_left_rounded),
-                  label: Text(state.label('Previous section', 'पिछला सेक्शन')),
-                ),
-                TextButton.icon(
-                  onPressed: index + 1 == chapter.slices.length
-                      ? null
-                      : () => _open(context, chapter.slices[index + 1]),
-                  icon: const Icon(Icons.chevron_right_rounded),
-                  iconAlignment: IconAlignment.end,
-                  label: Text(state.label('Next section', 'अगला सेक्शन')),
-                ),
               ],
-            ),
-          ],
+              for (final (position, block) in blocks.indexed) ...[
+                if (position == 0 || blocks[position - 1].page != block.page)
+                  _pageLabel(context, block.page),
+                if (block.rows case final List<List<String>> rows)
+                  _BookTable(state: state, rows: rows)
+                else
+                  for (final paragraph in bookParagraphs(block.text!))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: Text(
+                        paragraph,
+                        style: const TextStyle(
+                          color: ink,
+                          fontSize: 17,
+                          height: 1.56,
+                          letterSpacing: 0,
+                        ),
+                      ),
+                    ),
+              ],
+              if (children.isNotEmpty) ...[
+                const Divider(),
+                Text(
+                  state.label('Subsections', 'उप-सेक्शन'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                for (final child in children)
+                  _BookRow(
+                    icon: Icons.description_outlined,
+                    title: child.title,
+                    onTap: () => _open(context, child),
+                  ),
+              ],
+              const Divider(),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: index == 0
+                        ? null
+                        : () => _open(context, chapter.slices[index - 1]),
+                    icon: const Icon(Icons.chevron_left_rounded),
+                    label: Text(
+                      state.label('Previous section', 'पिछला सेक्शन'),
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: index + 1 == chapter.slices.length
+                        ? null
+                        : () => _open(context, chapter.slices[index + 1]),
+                    icon: const Icon(Icons.chevron_right_rounded),
+                    iconAlignment: IconAlignment.end,
+                    label: Text(state.label('Next section', 'अगला सेक्शन')),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -484,40 +585,73 @@ class _BookArticle extends StatelessWidget {
 }
 
 class _BookTable extends StatelessWidget {
-  const _BookTable({required this.rows});
+  const _BookTable({required this.state, required this.rows});
+  final AppState state;
   final List<List<String>> rows;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
       final columns = rows.fold(1, (count, row) => math.max(count, row.length));
-      final width = math.max(108.0, constraints.maxWidth / columns);
+      const minimumColumnWidth = 132.0;
+      final width = math.max(
+        minimumColumnWidth,
+        constraints.maxWidth / columns,
+      );
+      final scrolls = minimumColumnWidth * columns > constraints.maxWidth;
       return Padding(
         padding: const EdgeInsets.only(bottom: 12),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Table(
-            defaultColumnWidth: FixedColumnWidth(width),
-            border: TableBorder.all(color: hairline),
-            children: [
-              for (final (index, row) in rows.indexed)
-                TableRow(
-                  decoration: BoxDecoration(
-                    color: index.isEven ? statusPaper : Colors.white,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (scrolls)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  state.label(
+                    'Swipe to see more columns',
+                    'बाकी कॉलम देखने के लिए बाएँ स्वाइप करें',
                   ),
-                  children: [
-                    for (var column = 0; column < columns; column++)
-                      Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: SelectableText(
-                          column < row.length ? row[column] : '',
-                          style: const TextStyle(fontSize: 14, height: 1.35),
-                        ),
-                      ),
-                  ],
+                  style: Theme.of(
+                    context,
+                  ).textTheme.labelMedium?.copyWith(color: linkInk),
                 ),
-            ],
-          ),
+              ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Table(
+                defaultColumnWidth: FixedColumnWidth(width),
+                border: TableBorder.all(color: hairline),
+                children: [
+                  for (final (index, row) in rows.indexed)
+                    TableRow(
+                      decoration: BoxDecoration(
+                        color: index.isEven ? statusPaper : Colors.white,
+                      ),
+                      children: [
+                        for (var column = 0; column < columns; column++)
+                          Padding(
+                            padding: const EdgeInsets.all(10),
+                            child: Text(
+                              column < row.length
+                                  ? bookParagraphs(
+                                      row[column],
+                                      tableCell: true,
+                                    ).join('\n')
+                                  : '',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                height: 1.45,
+                                letterSpacing: 0,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
       );
     },
