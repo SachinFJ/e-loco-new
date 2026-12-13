@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 
+import 'content_reader.dart';
 import 'design.dart';
 import 'state.dart';
 import 'wag5.dart';
@@ -463,27 +464,17 @@ class _BookArticle extends StatelessWidget {
         ),
       );
 
-  Widget _pageLabel(BuildContext context, int number) {
+  Widget _pageLabel(int number) {
     final printed = book.pages[number - 1].printed;
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: Container(
-        margin: const EdgeInsets.only(top: 18, bottom: 12),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: statusPaper,
-          borderRadius: BorderRadius.circular(6),
-        ),
-        child: Text(
-          [
-            state.label('PDF page $number', 'PDF पेज $number'),
-            if (printed != null)
-              state.label('Book page $printed', 'किताब का पेज $printed'),
-          ].join(' · '),
-          style: Theme.of(
-            context,
-          ).textTheme.labelMedium?.copyWith(color: linkInk),
-        ),
+    return Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 12),
+      child: ContentCallout(
+        icon: Icons.description_outlined,
+        text: [
+          state.label('PDF page $number', 'PDF पेज $number'),
+          if (printed != null)
+            state.label('Book page $printed', 'किताब का पेज $printed'),
+        ].join(' · '),
       ),
     );
   }
@@ -501,15 +492,22 @@ class _BookArticle extends StatelessWidget {
         .where((item) => item.depth == slice.depth + 1);
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: handbookAppBar(title: Text(book.title)),
+      appBar: contentAppBar(title: book.title),
       body: ReaderBody(
         child: SelectionArea(
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 26),
+            padding: readerInset,
             children: [
-              _BookHeading(label: slice.chapter, title: slice.title),
+              ContentHeading(
+                contextLabel: slice.chapter,
+                title: slice.title,
+                badge: Text(
+                  state.label('Hindi source', 'हिंदी मूल'),
+                  style: readerBodyText.copyWith(fontSize: 12, color: linkInk),
+                ),
+              ),
               if (blocks.isEmpty) ...[
-                _pageLabel(context, slice.page),
+                _pageLabel(slice.page),
                 if (book.pages[slice.page - 1].figureOnly)
                   Text(
                     state.label(
@@ -520,29 +518,22 @@ class _BookArticle extends StatelessWidget {
               ],
               for (final (position, block) in blocks.indexed) ...[
                 if (position == 0 || blocks[position - 1].page != block.page)
-                  _pageLabel(context, block.page),
+                  _pageLabel(block.page),
                 if (block.rows case final List<List<String>> rows)
                   _BookTable(state: state, rows: rows)
                 else
                   for (final paragraph in bookParagraphs(block.text!))
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: Text(
-                        paragraph,
-                        style: const TextStyle(
-                          color: ink,
-                          fontSize: 17,
-                          height: 1.56,
-                          letterSpacing: 0,
-                        ),
-                      ),
-                    ),
+                    _BookParagraph(text: paragraph),
               ],
               if (children.isNotEmpty) ...[
                 const Divider(),
                 Text(
                   state.label('Subsections', 'उप-सेक्शन'),
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: readerBodyText.copyWith(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: headerInk,
+                  ),
                 ),
                 for (final child in children)
                   _BookRow(
@@ -584,76 +575,116 @@ class _BookArticle extends StatelessWidget {
   }
 }
 
+class _BookParagraph extends StatelessWidget {
+  const _BookParagraph({required this.text});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final child = switch (bookParagraphLabel(text)) {
+      (type: BookLabelType.note, :final label, :final body) => ContentCallout(
+        icon: Icons.info_outline_rounded,
+        label: label,
+        text: body,
+        textSize: readerBodySize,
+      ),
+      (type: BookLabelType.heading, :final label, :final body) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            header: true,
+            child: Text(
+              label,
+              style: readerBodyText.copyWith(
+                fontSize: 17,
+                color: linkInk,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          if (body.isNotEmpty) Text(body, style: readerBodyText),
+        ],
+      ),
+      (type: BookLabelType.step, :final label, :final body)
+          when body.isNotEmpty =>
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              constraints: const BoxConstraints(minWidth: 26),
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+              decoration: BoxDecoration(
+                color: statusPaper,
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: readerBodyText.copyWith(
+                  fontSize: 13,
+                  color: linkInk,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: Text(body, style: readerBodyText)),
+          ],
+        ),
+      _ => Text(text, style: readerBodyText),
+    };
+    return Padding(padding: const EdgeInsets.only(bottom: 10), child: child);
+  }
+}
+
 class _BookTable extends StatelessWidget {
   const _BookTable({required this.state, required this.rows});
   final AppState state;
   final List<List<String>> rows;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final columns = rows.fold(1, (count, row) => math.max(count, row.length));
-      const minimumColumnWidth = 132.0;
-      final width = math.max(
-        minimumColumnWidth,
-        constraints.maxWidth / columns,
-      );
-      final scrolls = minimumColumnWidth * columns > constraints.maxWidth;
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) {
+    final columns = rows.fold(1, (count, row) => math.max(count, row.length));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: ContentTable(
+        minimumWidth: columns * 116.0,
+        scrollHint: state.label(
+          'Swipe to see more columns',
+          'बाकी कॉलम देखने के लिए बाएँ स्वाइप करें',
+        ),
+        builder: (width) => Table(
+          defaultColumnWidth: FixedColumnWidth(width / columns),
+          border: TableBorder.all(color: hairline),
+          defaultVerticalAlignment: TableCellVerticalAlignment.middle,
           children: [
-            if (scrolls)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Text(
-                  state.label(
-                    'Swipe to see more columns',
-                    'बाकी कॉलम देखने के लिए बाएँ स्वाइप करें',
-                  ),
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelMedium?.copyWith(color: linkInk),
+            for (final (index, row) in rows.indexed)
+              TableRow(
+                decoration: BoxDecoration(
+                  color: index.isEven ? statusPaper : Colors.white,
                 ),
-              ),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Table(
-                defaultColumnWidth: FixedColumnWidth(width),
-                border: TableBorder.all(color: hairline),
                 children: [
-                  for (final (index, row) in rows.indexed)
-                    TableRow(
-                      decoration: BoxDecoration(
-                        color: index.isEven ? statusPaper : Colors.white,
+                  for (var column = 0; column < columns; column++)
+                    Padding(
+                      padding: const EdgeInsets.all(9),
+                      child: Text(
+                        column < row.length
+                            ? bookParagraphs(
+                                row[column],
+                                tableCell: true,
+                              ).join('\n')
+                            : '',
+                        style: readerBodyText.copyWith(
+                          fontSize: 13.2,
+                          height: 1.42,
+                        ),
                       ),
-                      children: [
-                        for (var column = 0; column < columns; column++)
-                          Padding(
-                            padding: const EdgeInsets.all(10),
-                            child: Text(
-                              column < row.length
-                                  ? bookParagraphs(
-                                      row[column],
-                                      tableCell: true,
-                                    ).join('\n')
-                                  : '',
-                              style: const TextStyle(
-                                fontSize: 14,
-                                height: 1.45,
-                                letterSpacing: 0,
-                              ),
-                            ),
-                          ),
-                      ],
                     ),
                 ],
               ),
-            ),
           ],
         ),
-      );
-    },
-  );
+      ),
+    );
+  }
 }

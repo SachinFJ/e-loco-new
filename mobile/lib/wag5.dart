@@ -170,7 +170,7 @@ List<String> bookParagraphs(String source, {bool tableCell = false}) {
     final isRow = line.contains('\t') || _printedDivider.hasMatch(line);
     if (previousWasRow ||
         isRow ||
-        _paragraphStart.hasMatch(line) ||
+        bookParagraphLabel(line) != null ||
         (tableCell && _cellLabel.hasMatch(line))) {
       flush();
     }
@@ -184,12 +184,33 @@ List<String> bookParagraphs(String source, {bool tableCell = false}) {
 final _lineBreak = RegExp(r'\r\n?|\n|\u2028|\u2029');
 final _tabSpacing = RegExp(r' *\t[ \t]*');
 final _printedDivider = RegExp(r'^-{2,}[0OoXx]{2,}-{2,}$');
+
+enum BookLabelType { note, heading, step }
+
+({BookLabelType type, String label, String body})? bookParagraphLabel(
+  String text,
+) {
+  final match = _paragraphStart.firstMatch(text);
+  if (match == null) return null;
+  final type = match.namedGroup('note') != null
+      ? BookLabelType.note
+      : match.namedGroup('heading') != null
+      ? BookLabelType.heading
+      : BookLabelType.step;
+  return (
+    type: type,
+    label: match.group(0)!,
+    body: text.substring(match.end).trimLeft(),
+  );
+}
+
 final _paragraphStart = RegExp(
-  r'^(?:[•▪●◦➢√]|[-*]\s+|-(?=[\u0900-\u097f])|'
+  r'^(?:(?<note>(?:नोट|सावधानी|चेतावनी|ध्यान दें|Note|Caution|Warning)\s*[:：–-]+)|'
+  r'(?<heading>(?:कारण|निवारण|कार्य|परीक्षण|उदाहरण)\s*[:：–-]+)|'
+  r'[•▪●◦➢√]|[-*](?=\s)|-(?=[\u0900-\u097f])|'
   r'\(?[0-9०-९]{1,3}\)|[0-9०-९]{1,3}\.(?![0-9०-९])|'
   r'\(?(?:[a-z]|[ivxlcdm]{2,5}|[कखगघङचछजझटठडढणतथदधनपफबभमयरणलवशषसह])\)|'
-  r'[a-z]\.\s+|'
-  r'(?:नोट|सावधानी|चेतावनी|ध्यान दें|उदाहरण|निवारण|Note|Caution|Warning)\s*[:：–-])',
+  r'[a-z]\.(?=\s))',
   caseSensitive: false,
 );
 final _cellLabel = RegExp(

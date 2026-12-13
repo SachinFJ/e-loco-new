@@ -1,4 +1,8 @@
+import 'package:blank_app_name/design.dart';
+import 'package:blank_app_name/reader.dart';
+import 'package:blank_app_name/state.dart';
 import 'package:blank_app_name/tsd.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 TsdEntry sample(
@@ -82,4 +86,53 @@ void main() {
       expect(search.find('traction motors', 'hi'), isEmpty);
     },
   );
+
+  testWidgets('Article shows its source and scrolls wide HTML tables', (
+    tester,
+  ) async {
+    final state = AppState();
+    addTearDown(state.dispose);
+    await tester.binding.setSurfaceSize(const Size(340, 770));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const entry = TsdEntry(
+      id: 'reference',
+      articleKey: 'reference',
+      locale: 'en',
+      family: 'three-phase',
+      section: 'reference',
+      title: 'Switch reference',
+      code: '',
+      html:
+          '<h2>Positions</h2><ol start="2"><li>Second entry</li></ol>'
+          '<table><tr><th colspan="4">Switch groups</th></tr>'
+          '<tr><td>A</td><td>B</td><td>C</td><td>D</td></tr></table>',
+      source: 'Test reference',
+      sourceFile: '',
+      searchText: '',
+    );
+    state.entries = [entry];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: tsdTheme,
+        home: ArticleScreen(state: state, selected: entry),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Test reference'), findsOneWidget);
+    expect(find.text('Switch groups', findRichText: true), findsOneWidget);
+    final table = find.byWidgetPredicate(
+      (widget) =>
+          widget is SingleChildScrollView &&
+          widget.scrollDirection == Axis.horizontal,
+    );
+    expect(table, findsOneWidget);
+    await tester.drag(table, const Offset(-120, 0));
+    await tester.pumpAndSettle();
+    final scroll = tester.state<ScrollableState>(
+      find.descendant(of: table, matching: find.byType(Scrollable)).first,
+    );
+    expect(scroll.position.pixels, greaterThan(0));
+    expect(tester.takeException(), isNull);
+  });
 }

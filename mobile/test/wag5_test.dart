@@ -23,7 +23,11 @@ Wag5Book sampleBook() => Wag5Book.fromJson({
           'depth': 1,
           'page': 1,
           'blocks': [
-            {'type': 'text', 'page': 1, 'text': 'स्विच की\nपोजीशन'},
+            {
+              'type': 'text',
+              'page': 1,
+              'text': 'स्विच की\nपोजीशन\n1. पहला बिंदु\nनोट :- संदर्भ देखें।',
+            },
             {
               'type': 'table',
               'page': 2,
@@ -106,6 +110,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('स्विच की पोजीशन'), findsOneWidget);
+    expect(find.text('1.'), findsOneWidget);
+    expect(find.text('पहला बिंदु'), findsOneWidget);
+    expect(find.text('नोट :-'), findsOneWidget);
+    expect(find.text('संदर्भ देखें।'), findsOneWidget);
     expect(find.text('PDF page 2 · Book page 40'), findsOneWidget);
     expect(find.text('HMCS2'), findsOneWidget);
     expect(find.text('TM 4,5,6'), findsOneWidget);

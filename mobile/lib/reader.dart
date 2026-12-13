@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_html/flutter_html.dart';
 import 'package:flutter_html_table/flutter_html_table.dart';
 
+import 'content_reader.dart';
 import 'design.dart';
 import 'directory_quiz.dart';
 import 'state.dart';
@@ -1448,7 +1449,8 @@ class ArticleScreen extends StatelessWidget {
           .firstOrNull;
       if (entry == null) {
         return Scaffold(
-          appBar: handbookAppBar(
+          appBar: contentAppBar(
+            title: state.label('TSD Article', 'TSD लेख'),
             actions: [
               LanguageSwitch(state: state),
               const SizedBox(width: 12),
@@ -1464,14 +1466,13 @@ class ArticleScreen extends StatelessWidget {
           ),
         );
       }
-      final text = Theme.of(context).textTheme;
       return Scaffold(
         backgroundColor: Colors.white,
-        appBar: handbookAppBar(
-          title: const Text(appName),
+        appBar: contentAppBar(
+          title: state.label('TSD Article', 'TSD लेख'),
           actions: [
             if (!entry.inDirectory) ...[
-              LanguageSwitch(state: state, dark: true),
+              LanguageSwitch(state: state),
               const SizedBox(width: 12),
             ],
           ],
@@ -1479,79 +1480,60 @@ class ArticleScreen extends StatelessWidget {
         body: ReaderBody(
           child: ListView(
             key: ValueKey(entry.id),
-            padding: const EdgeInsets.fromLTRB(20, 22, 20, 28),
+            padding: readerInset,
             children: [
-              if (entry.code.isNotEmpty) ...[
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: FaultCode(entry.code, stamp: true),
-                ),
-                const SizedBox(height: 12),
-              ],
-              Text(
-                entry.title,
-                style: text.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: ink,
-                  height: 1.3,
-                  letterSpacing: 0,
-                ),
+              ContentHeading(
+                title: entry.title,
+                contextLabel: familyName(entry.family, state.locale),
+                badge: entry.code.isEmpty
+                    ? null
+                    : FaultCode(entry.code, stamp: true),
               ),
-              const SizedBox(height: 8),
-              const Divider(),
-              Html(
-                data: entry.html,
-                style: {
-                  'body': Style(
-                    margin: Margins.zero,
-                    fontSize: FontSize(17),
-                    lineHeight: const LineHeight(1.55),
-                    color: ink,
-                  ),
-                  'p': Style(margin: Margins.only(top: 0, bottom: 12)),
-                  'h2': Style(
-                    fontSize: FontSize(20),
-                    color: ink,
-                    fontWeight: FontWeight.w700,
-                    backgroundColor: const Color(0xFFE7E4D5),
-                    padding: HtmlPaddings.all(6),
-                  ),
-                  'h3': Style(
-                    fontSize: FontSize(18),
-                    color: ink,
-                    fontWeight: FontWeight.w700,
-                  ),
-                  'a': Style(color: linkInk, textDecorationColor: linkInk),
-                  'table': Style(backgroundColor: paper),
-                  'th': Style(backgroundColor: const Color(0xFFE8E1D6)),
-                  'td': Style(padding: HtmlPaddings.all(4)),
-                },
-                extensions: [
-                  const TableHtmlExtension(),
-                  TagExtension(
-                    tagsToExtend: {'img'},
-                    builder: (extension) {
-                      final source = extension.attributes['src'] ?? '';
-                      return _DiagramImage(
-                        key: ValueKey(source),
-                        state: state,
-                        source: source,
-                        alt: extension.attributes['alt'] ?? '',
-                      );
-                    },
-                  ),
-                ],
-                onLinkTap: (url, attributes, element) {
-                  if (url != null && url.startsWith('media/')) {
-                    _showDiagram(context, state, url);
-                  } else if (url != null && url.startsWith('article/')) {
-                    final id = Uri.decodeComponent(url.substring(8));
-                    final target = state.entries
-                        .where((entry) => entry.id == id)
-                        .firstOrNull;
-                    if (target != null) _openArticle(context, state, target);
-                  }
-                },
+              if (entry.source.trim().isNotEmpty) ...[
+                const SizedBox(height: 14),
+                ContentCallout(
+                  icon: Icons.book_outlined,
+                  label: state.label('Source', 'स्रोत'),
+                  text: entry.source,
+                ),
+              ],
+              const SizedBox(height: 14),
+              SelectionArea(
+                child: Html(
+                  data: entry.html,
+                  style: _articleStyles(),
+                  extensions: [
+                    _ScrollableArticleTable(
+                      scrollHint: state.label(
+                        'Swipe to see more columns',
+                        'बाकी कॉलम देखने के लिए बाएँ स्वाइप करें',
+                      ),
+                    ),
+                    TagExtension(
+                      tagsToExtend: {'img'},
+                      builder: (extension) {
+                        final source = extension.attributes['src'] ?? '';
+                        return _DiagramImage(
+                          key: ValueKey(source),
+                          state: state,
+                          source: source,
+                          alt: extension.attributes['alt'] ?? '',
+                        );
+                      },
+                    ),
+                  ],
+                  onLinkTap: (url, attributes, element) {
+                    if (url != null && url.startsWith('media/')) {
+                      _showDiagram(context, state, url);
+                    } else if (url != null && url.startsWith('article/')) {
+                      final id = Uri.decodeComponent(url.substring(8));
+                      final target = state.entries
+                          .where((entry) => entry.id == id)
+                          .firstOrNull;
+                      if (target != null) _openArticle(context, state, target);
+                    }
+                  },
+                ),
               ),
             ],
           ),
@@ -1559,6 +1541,91 @@ class ArticleScreen extends StatelessWidget {
       );
     },
   );
+}
+
+Map<String, Style> _articleStyles() => {
+  'body': Style(
+    margin: Margins.zero,
+    padding: HtmlPaddings.zero,
+    fontFamily: readerFont,
+    fontFamilyFallback: readerFallback,
+    fontSize: FontSize(readerBodySize),
+    lineHeight: const LineHeight(readerBodyHeight),
+    color: readerBodyColor,
+  ),
+  'p': Style(margin: Margins.only(top: 0, bottom: 10)),
+  for (final (tag, size) in [
+    ('h1', 20.5),
+    ('h2', 19.0),
+    ('h3', 17.0),
+    ('h4', 16.0),
+    ('h5', 15.5),
+  ])
+    tag: Style(
+      color: tag == 'h3' ? linkInk : headerInk,
+      fontSize: FontSize(size),
+      lineHeight: const LineHeight(1.32),
+      fontWeight: FontWeight.w700,
+      margin: Margins.only(top: 14, bottom: 6),
+    ),
+  'ul': Style(margin: Margins.only(top: 4, bottom: 12)),
+  'ol': Style(margin: Margins.only(top: 4, bottom: 12)),
+  'li': Style(margin: Margins.only(bottom: 6)),
+  'dt': Style(fontWeight: FontWeight.w700),
+  'a': Style(color: linkInk, textDecorationColor: linkInk),
+  'blockquote': Style(
+    backgroundColor: statusPaper,
+    padding: HtmlPaddings.all(12),
+    margin: Margins.only(top: 6, bottom: 10),
+  ),
+  'table': Style(
+    margin: Margins.only(top: 8, bottom: 12),
+    fontSize: FontSize(13.2),
+    lineHeight: const LineHeight(1.42),
+    fontWeight: FontWeight.w400,
+    color: readerBodyColor,
+  ),
+  'th': Style(
+    backgroundColor: statusPaper,
+    border: Border.all(color: hairline, width: 0.6),
+    padding: HtmlPaddings.all(8),
+    fontWeight: FontWeight.w700,
+  ),
+  'td': Style(
+    border: Border.all(color: hairline, width: 0.6),
+    padding: HtmlPaddings.all(8),
+  ),
+};
+
+class _ScrollableArticleTable extends TableHtmlExtension {
+  const _ScrollableArticleTable({required this.scrollHint});
+  final String scrollHint;
+
+  @override
+  InlineSpan build(ExtensionContext context) {
+    final span = super.build(context);
+    final element = context.element;
+    if (element == null ||
+        element.localName != 'table' ||
+        span is! WidgetSpan) {
+      return span;
+    }
+    var columns = 0;
+    for (final row in element.querySelectorAll('tr')) {
+      final count = row.children.fold(0, (total, cell) {
+        if (cell.localName != 'th' && cell.localName != 'td') return total;
+        return total + (int.tryParse(cell.attributes['colspan'] ?? '') ?? 1);
+      });
+      if (count > columns) columns = count;
+    }
+    return WidgetSpan(
+      child: ContentTable(
+        minimumWidth: columns * 96.0,
+        scrollHint: scrollHint,
+        builder: (_) => span.child,
+      ),
+    );
+  }
 }
 
 void _showDiagram(BuildContext context, AppState state, String source) {

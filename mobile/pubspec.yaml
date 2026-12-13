@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.2+3
+version: 1.0.3+4
 
 environment:
   sdk: ^3.9.0
@@ -68,6 +68,24 @@ flutter:
 
   assets:
     - assets/locomotive-hero.png
+    - assets/reader-fonts/Inter-OFL.txt
+    - assets/reader-fonts/NotoSansDevanagari-OFL.txt
+
+  fonts:
+    - family: ReaderInter
+      fonts:
+        - asset: assets/reader-fonts/Inter-Regular.ttf
+        - asset: assets/reader-fonts/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/reader-fonts/Inter-Bold.ttf
+          weight: 700
+    - family: ReaderDevanagari
+      fonts:
+        - asset: assets/reader-fonts/NotoSansDevanagari-Regular.ttf
+        - asset: assets/reader-fonts/NotoSansDevanagari-SemiBold.ttf
+          weight: 600
+        - asset: assets/reader-fonts/NotoSansDevanagari-Bold.ttf
+          weight: 700
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images
