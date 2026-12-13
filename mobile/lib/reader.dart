@@ -10,6 +10,8 @@ import 'design.dart';
 import 'directory_quiz.dart';
 import 'state.dart';
 import 'tsd.dart';
+import 'wag5.dart';
+import 'wag5_reader.dart';
 
 IconData _sectionIcon(String section) => switch (section) {
   'quick' => Icons.handyman_outlined,
@@ -654,6 +656,21 @@ class _FamilyScreen extends StatelessWidget {
             children: [
               _SectionBanner(familyName(family, state.locale)),
               const SizedBox(height: 12),
+              if (family == 'conventional')
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: _NavigationTile(
+                    label: 'WAG5 Book',
+                    icon: Icons.menu_book_outlined,
+                    primary: true,
+                    compact: true,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => Wag5BookScreen(state: state),
+                      ),
+                    ),
+                  ),
+                ),
               if (state.entries.isEmpty)
                 Padding(
                   padding: const EdgeInsets.all(16),
@@ -666,7 +683,7 @@ class _FamilyScreen extends StatelessWidget {
                     child: _NavigationTile(
                       label: sectionName(section, state.locale),
                       icon: _sectionIcon(section),
-                      primary: index == 0,
+                      primary: index == 0 && family != 'conventional',
                       compact: true,
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -942,6 +959,7 @@ class _EntryList extends StatelessWidget {
     this.icon,
     this.highlightFirst = false,
     this.groupQuiz = false,
+    this.bookResults,
   });
   final AppState state;
   final List<TsdEntry> entries;
@@ -951,120 +969,153 @@ class _EntryList extends StatelessWidget {
   final String? heading;
   final IconData? icon;
   final bool highlightFirst, groupQuiz;
+  final (Wag5Book, List<BookSlice>)? bookResults;
 
   @override
-  Widget build(BuildContext context) => ListView.separated(
-    padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
-    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-    itemCount: entries.length + (heading == null ? 0 : 1),
-    separatorBuilder: (context, index) => const Divider(height: 1),
-    itemBuilder: (context, position) {
-      if (position == 0 && heading != null) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const CatenaryStrip(height: 50),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Row(
-                children: [
-                  if (icon != null) Icon(icon, size: 23),
-                  const SizedBox(width: 9),
-                  Flexible(child: _DirectoryHeading(heading!)),
-                ],
-              ),
-            ),
-          ],
-        );
-      }
-      final index = position - (heading == null ? 0 : 1);
-      final entry = entries[index];
-      final details = [
-        if (!codeFirst && entry.code.isNotEmpty) entry.code,
-        if (showFamily)
-          entry.inDirectory
-              ? state.label('Three Phase Directory', 'तीन फेज़ निर्देशिका')
-              : familyName(entry.family, state.locale),
-      ];
-      final tile = ListTile(
-        minTileHeight: 50,
-        tileColor: highlightFirst && index == 0 ? amber : null,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-        leading: codeFirst || showFamily || groupQuiz
-            ? Icon(
-                codeFirst
-                    ? Icons.warning_amber_rounded
-                    : entry.quiz != null
-                    ? Icons.help_outline_rounded
-                    : _sectionIcon(entry.section),
-                color: codeFirst ? const Color(0xFF9D5A10) : ink,
-              )
-            : null,
-        title: codeFirst
-            ? FaultCode(entry.code)
-            : Text(
-                entry.title,
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w500,
-                  height: 1.25,
-                ),
-              ),
-        subtitle: codeFirst
-            ? Text(entry.title, maxLines: 3, overflow: TextOverflow.ellipsis)
-            : details.isEmpty
-            ? null
-            : Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(details.join('  ·  ')),
-              ),
-        trailing: const Icon(Icons.chevron_right_rounded, size: 21),
-        onTap: () => _openArticle(context, state, entry),
-      );
-      if (groupQuiz &&
-          (index == 0 ||
-              (entries[index - 1].quiz == null) != (entry.quiz == null))) {
-        final quiz = entry.quiz != null;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ColoredBox(
-              color: hairline.withAlpha(100),
+  Widget build(BuildContext context) {
+    final tsdRows = entries.length + (heading == null ? 0 : 1);
+    final book = bookResults;
+    return ListView.separated(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      itemCount: tsdRows + (book == null ? 0 : book.$2.length + 1),
+      separatorBuilder: (context, index) => const Divider(height: 1),
+      itemBuilder: (context, position) {
+        if (book != null && position >= tsdRows) {
+          if (position == tsdRows) {
+            return ColoredBox(
+              color: statusPaper,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
                 child: Text(
-                  quiz
-                      ? state.label('Quiz Questions', 'क्विज़ के सवाल')
-                      : state.label('Technical Documents', 'तकनीकी दस्तावेज़'),
+                  book.$1.title +
+                      state.label(' · Hindi source', ' · हिंदी मूल'),
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
+              ),
+            );
+          }
+          return Wag5ResultTile(
+            state: state,
+            book: book.$1,
+            slice: book.$2[position - tsdRows - 1],
+          );
+        }
+        if (position == 0 && heading != null) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const CatenaryStrip(height: 50),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Row(
+                  children: [
+                    if (icon != null) Icon(icon, size: 23),
+                    const SizedBox(width: 9),
+                    Flexible(child: _DirectoryHeading(heading!)),
+                  ],
+                ),
+              ),
+            ],
+          );
+        }
+        final index = position - (heading == null ? 0 : 1);
+        final entry = entries[index];
+        final details = [
+          if (!codeFirst && entry.code.isNotEmpty) entry.code,
+          if (showFamily)
+            entry.inDirectory
+                ? state.label('Three Phase Directory', 'तीन फेज़ निर्देशिका')
+                : familyName(entry.family, state.locale),
+        ];
+        final tile = ListTile(
+          minTileHeight: 50,
+          tileColor: highlightFirst && index == 0 ? amber : null,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+          leading: codeFirst || showFamily || groupQuiz
+              ? Icon(
+                  codeFirst
+                      ? Icons.warning_amber_rounded
+                      : entry.quiz != null
+                      ? Icons.help_outline_rounded
+                      : _sectionIcon(entry.section),
+                  color: codeFirst ? const Color(0xFF9D5A10) : ink,
+                )
+              : null,
+          title: codeFirst
+              ? FaultCode(entry.code)
+              : Text(
+                  entry.title,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w500,
+                    height: 1.25,
+                  ),
+                ),
+          subtitle: codeFirst
+              ? Text(entry.title, maxLines: 3, overflow: TextOverflow.ellipsis)
+              : details.isEmpty
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(details.join('  ·  ')),
+                ),
+          trailing: const Icon(Icons.chevron_right_rounded, size: 21),
+          onTap: () => _openArticle(context, state, entry),
+        );
+        if (groupQuiz &&
+            (index == 0 ||
+                (entries[index - 1].quiz == null) != (entry.quiz == null))) {
+          final quiz = entry.quiz != null;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ColoredBox(
+                color: hairline.withAlpha(100),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 6,
+                  ),
+                  child: Text(
+                    quiz
+                        ? state.label('Quiz Questions', 'क्विज़ के सवाल')
+                        : state.label(
+                            'Technical Documents',
+                            'तकनीकी दस्तावेज़',
+                          ),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ),
+              tile,
+            ],
+          );
+        }
+        if (!showTestGroups || index != 5) return tile;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text(
+                state.label(
+                  'Checks at various occasions',
+                  'अलग-अलग मौकों पर जाँच',
+                ),
+                style: const TextStyle(fontWeight: FontWeight.w700),
               ),
             ),
             tile,
           ],
         );
-      }
-      if (!showTestGroups || index != 5) return tile;
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Text(
-              state.label(
-                'Checks at various occasions',
-                'अलग-अलग मौकों पर जाँच',
-              ),
-              style: const TextStyle(fontWeight: FontWeight.w700),
-            ),
-          ),
-          tile,
-        ],
-      );
-    },
-  );
+      },
+    );
+  }
 }
+
+typedef _ReaderSearchResults = (List<TsdEntry>, List<BookSlice>);
 
 class _SearchScreen extends StatefulWidget {
   const _SearchScreen({
@@ -1082,16 +1133,19 @@ class _SearchScreenState extends State<_SearchScreen> {
   final _query = TextEditingController();
   Timer? _debounce;
   String _term = '';
-  (TsdSearch, String, String, TsdSearchScope)? _request;
-  Future<List<TsdEntry>>? _results;
+  (TsdSearch, String, String, TsdSearchScope, Wag5Book?)? _request;
+  Future<_ReaderSearchResults>? _results;
   AppState get state => widget.state;
 
-  static List<TsdEntry> _find(
-    (TsdSearch, String, String, TsdSearchScope) request,
-  ) => request.$1.find(request.$2, request.$3, scope: request.$4);
+  static _ReaderSearchResults _find(
+    (TsdSearch, String, String, TsdSearchScope, Wag5Book?) request,
+  ) => (
+    request.$1.find(request.$2, request.$3, scope: request.$4),
+    request.$5?.find(request.$2) ?? const [],
+  );
 
-  Future<List<TsdEntry>> _search() {
-    final request = (state.search, _term, state.locale, widget.scope);
+  Future<_ReaderSearchResults> _search(Wag5Book? book) {
+    final request = (state.search, _term, state.locale, widget.scope, book);
     if (request != _request) {
       _request = request;
       _results = compute(_find, request);
@@ -1124,6 +1178,7 @@ class _SearchScreenState extends State<_SearchScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: state,
     builder: (context, child) {
+      final book = widget.scope == TsdSearchScope.library ? state.wag5 : null;
       final (title, field, hint) = switch (widget.scope) {
         TsdSearchScope.library => (
           state.label('Search TSD', 'TSD खोजें'),
@@ -1261,7 +1316,7 @@ class _SearchScreenState extends State<_SearchScreen> {
                   ),
                 ),
               ),
-              if (state.entries.isEmpty)
+              if (state.entries.isEmpty && book == null)
                 Padding(
                   padding: const EdgeInsets.all(20),
                   child: _CacheStatus(state: state),
@@ -1278,8 +1333,8 @@ class _SearchScreenState extends State<_SearchScreen> {
                 Padding(padding: const EdgeInsets.all(20), child: Text(hint))
               else
                 Expanded(
-                  child: FutureBuilder<List<TsdEntry>>(
-                    future: _search(),
+                  child: FutureBuilder<_ReaderSearchResults>(
+                    future: _search(book),
                     builder: (context, snapshot) {
                       if (snapshot.connectionState != ConnectionState.done) {
                         return const Align(
@@ -1287,8 +1342,11 @@ class _SearchScreenState extends State<_SearchScreen> {
                           child: LinearProgressIndicator(),
                         );
                       }
-                      final results = snapshot.data ?? const [];
-                      if (results.isNotEmpty) {
+                      final (results, bookMatches) =
+                          snapshot.data ??
+                          (const <TsdEntry>[], const <BookSlice>[]);
+                      final total = results.length + bookMatches.length;
+                      if (total > 0) {
                         final groupQuiz =
                             widget.scope == TsdSearchScope.directory &&
                             results.any((entry) => entry.quiz != null);
@@ -1299,8 +1357,8 @@ class _SearchScreenState extends State<_SearchScreen> {
                               padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                               child: Text(
                                 state.label(
-                                  'Results (${results.length})',
-                                  'नतीजे (${results.length})',
+                                  'Results ($total)',
+                                  'नतीजे ($total)',
                                 ),
                               ),
                             ),
@@ -1321,6 +1379,10 @@ class _SearchScreenState extends State<_SearchScreen> {
                                     widget.scope == TsdSearchScope.library,
                                 codeFirst: widget.scope.byNumber,
                                 groupQuiz: groupQuiz,
+                                bookResults:
+                                    book != null && bookMatches.isNotEmpty
+                                    ? (book, bookMatches)
+                                    : null,
                               ),
                             ),
                           ],

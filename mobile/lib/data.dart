@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -8,6 +9,7 @@ import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 
 import 'tsd.dart';
+import 'wag5.dart';
 
 class ApiFailure implements Exception {
   const ApiFailure(this.status, this.code);
@@ -68,7 +70,7 @@ class AppApi {
         ? _configured
         : (kDebugMode
               ? 'http://127.0.0.1:8100'
-            : 'https://locotsd.shikshaksaathi.in');
+              : 'https://locotsd.shikshaksaathi.in');
     final url = Uri.tryParse(base);
     if (url == null ||
         !url.hasAuthority ||
@@ -82,10 +84,12 @@ class AppApi {
     String method,
     String route, {
     String? token,
+    String? ifNoneMatch,
     Map<String, String>? body,
   }) async {
     final request = http.Request(method, _uri(route));
     if (token != null) request.headers['Authorization'] = 'Bearer $token';
+    if (ifNoneMatch != null) request.headers['If-None-Match'] = ifNoneMatch;
     if (body != null) {
       request.headers['Content-Type'] = 'application/json; charset=utf-8';
       request.body = jsonEncode(body);
@@ -153,6 +157,20 @@ class AppApi {
   Future<Uint8List> media(String token, String id) async =>
       (await _send('GET', '/api/tsd/media/$id', token: token)).bodyBytes;
 
+  Future<({Uint8List bytes, String? etag})?> wag5(
+    String token,
+    String? etag,
+  ) async {
+    final response = await _send(
+      'GET',
+      '/api/tsd/books/wag5',
+      token: token,
+      ifNoneMatch: etag,
+    );
+    if (response.statusCode == 304) return null;
+    return (bytes: response.bodyBytes, etag: response.headers['etag']);
+  }
+
   static Map<String, dynamic> _decodeSnapshot(Uint8List bytes) =>
       jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
 
@@ -194,7 +212,7 @@ class TsdRepository {
 
   Future<Database> _open() async => openDatabase(
     path.join(await getDatabasesPath(), 'tsd.sqlite'),
-    version: 1,
+    version: 2,
     onCreate: (db, version) async {
       await db.execute(
         'CREATE TABLE catalog_meta (id INTEGER PRIMARY KEY, revision INTEGER NOT NULL)',
@@ -205,8 +223,63 @@ class TsdRepository {
       await db.execute(
         'CREATE TABLE media (id TEXT PRIMARY KEY, bytes BLOB NOT NULL)',
       );
+      await _createBookCache(db);
+    },
+    onUpgrade: (db, oldVersion, _) async {
+      if (oldVersion < 2) await _createBookCache(db);
     },
   );
+
+  static Future<void> _createBookCache(Database db) => db.execute(
+    'CREATE TABLE wag5_cache (part INTEGER PRIMARY KEY, value BLOB NOT NULL, etag TEXT)',
+  );
+
+  Future<Wag5Book?> cachedWag5() async {
+    final parts = await (await _db).query(
+      'wag5_cache',
+      columns: ['value'],
+      orderBy: 'part',
+    );
+    if (parts.isEmpty) return null;
+    final bytes = BytesBuilder(copy: false);
+    for (final part in parts) {
+      bytes.add(part['value'] as Uint8List);
+    }
+    return compute(_decodeWag5, bytes.takeBytes());
+  }
+
+  Future<Wag5Book?> syncWag5(String token, {required bool hasBook}) async {
+    final db = await _db;
+    final current = hasBook
+        ? await db.query('wag5_cache', columns: ['etag'], where: 'part = 0')
+        : const <Map<String, Object?>>[];
+    final response = await api.wag5(
+      token,
+      current.firstOrNull?['etag'] as String?,
+    );
+    if (response == null) return null;
+
+    final book = await compute(_decodeWag5, response.bytes);
+    // Keep each SQLite row below Android's cursor window capacity.
+    const chunkSize = 256 * 1024;
+    final batch = db.batch();
+    batch.delete('wag5_cache');
+    for (var start = 0; start < response.bytes.length; start += chunkSize) {
+      final end = (start + chunkSize).clamp(0, response.bytes.length);
+      batch.insert('wag5_cache', {
+        'part': start ~/ chunkSize,
+        'value': Uint8List.sublistView(response.bytes, start, end),
+        if (start == 0) 'etag': response.etag,
+      });
+    }
+    await batch.commit(noResult: true);
+    return book;
+  }
+
+  static Wag5Book _decodeWag5(Uint8List bytes) {
+    final envelope = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
+    return Wag5Book.fromJson(envelope['book'] as Map<String, Object?>);
+  }
 
   Future<({List<TsdEntry> entries, TsdSearch search})> catalog() async {
     final rows = await (await _db).query('entries', columns: ['value']);

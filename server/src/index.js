@@ -5,7 +5,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { auth } from './auth.js';
 import { configureAdminAccount } from './bootstrap-admin.js';
-import { books } from './books.js';
+import { books, readerBooks } from './books.js';
 import { admin, catalog } from './catalog.js';
 import { pool } from './db.js';
 
@@ -25,6 +25,7 @@ app.get('/api/health', async (req, res) => {
   res.json({ ready: true });
 });
 app.use('/api/auth', auth);
+app.use('/api/tsd/books', readerBooks);
 app.use('/api/tsd', catalog);
 app.use('/api/admin', admin);
 app.use('/api', (req, res) => res.status(404).json({ error: 'route_missing' }));

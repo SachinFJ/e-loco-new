@@ -51,7 +51,7 @@ Import the catalog into the dedicated database before releasing to users. Check 
 
 ## Book Slice
 
-Book Slice is available in the admin navigation. Its books, chapters, sections, and source-page references are stored in MySQL and served to authenticated admins. It is separate from the catalog the Android app downloads.
+Book Slice is available in the admin navigation. MySQL stores the books, chapters, sections, and source-page references. WAG5 Book is also available to signed-in Android readers under Conventional. The app downloads it into SQLite and searches its original Hindi content, equipment codes, and matching English equipment terms. The reader endpoint serves the same WAG5 document as the admin.
 
 Import private extraction manifests with an authenticated `PUT /api/admin/book-slices/<slug>` request containing the JSON document. The manifest includes the source filename and SHA-256, every PDF page, contiguous chapter ranges, and ordered text or table blocks. Re-importing the slug updates that book as a single database operation. Keep source PDFs and extracted imports outside the public repository.
 

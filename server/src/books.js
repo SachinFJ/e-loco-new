@@ -5,6 +5,8 @@ import { pool } from './db.js';
 
 export const books = express.Router();
 books.use(requireSession('admin'));
+export const readerBooks = express.Router();
+readerBooks.get('/wag5', requireSession(), (req, res) => sendBook('wag5', res));
 
 const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/);
 const pageNumber = z.number().int().min(1).max(5000);
@@ -70,11 +72,15 @@ books.get('/', async (req, res) => {
   res.json({ books: rows });
 });
 
-books.get('/:slug', async (req, res) => {
-  if (!slug.safeParse(req.params.slug).success) return res.status(404).json({ error: 'book_missing' });
-  const [[row]] = await pool.execute('SELECT document FROM book_slice_books WHERE slug = ?', [req.params.slug]);
+async function sendBook(key, res) {
+  const [[row]] = await pool.execute('SELECT document FROM book_slice_books WHERE slug = ?', [key]);
   if (!row) return res.status(404).json({ error: 'book_missing' });
   return res.json({ book: JSON.parse(row.document) });
+}
+
+books.get('/:slug', (req, res) => {
+  if (!slug.safeParse(req.params.slug).success) return res.status(404).json({ error: 'book_missing' });
+  return sendBook(req.params.slug, res);
 });
 
 books.put('/:slug', express.json({ limit: '8mb' }), async (req, res) => {

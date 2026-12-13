@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data.dart';
 import 'tsd.dart';
+import 'wag5.dart';
 
 class AppState extends ChangeNotifier {
   late final api = AppApi();
@@ -17,6 +18,8 @@ class AppState extends ChangeNotifier {
   Session? session;
   List<TsdEntry> entries = const [];
   TsdSearch search = TsdSearch(const []);
+  Wag5Book? wag5;
+  bool syncingWag5 = false, wag5DownloadFailed = false;
   Future<void>? _sync;
 
   Future<void> initialize() async {
@@ -27,7 +30,7 @@ class AppState extends ChangeNotifier {
       final preferred = await _preferences.getString('language');
       locale = preferred == 'hi' ? 'hi' : 'en';
       session = await _storedSession.load();
-      if (session != null) await _readCache(session!.token);
+      if (session != null) await _restoreContent(session!.token);
     } catch (error) {
       debugPrint('Stored state unavailable: ${error.runtimeType}');
     }
@@ -51,7 +54,7 @@ class AppState extends ChangeNotifier {
     await _storedSession.save(authenticated);
     session = authenticated;
     try {
-      await _readCache(authenticated.token);
+      await _restoreContent(authenticated.token);
     } catch (error) {
       debugPrint('TSD cache unavailable: ${error.runtimeType}');
     }
@@ -88,11 +91,15 @@ class AppState extends ChangeNotifier {
     session = null;
     entries = const [];
     search = TsdSearch(const []);
+    wag5 = null;
+    syncingWag5 = false;
+    wag5DownloadFailed = false;
     offline = false;
     notifyListeners();
   }
 
   Future<void> refresh() {
+    if (session == null) return Future.value();
     final active = _sync;
     if (active != null) return active;
     final pending = _refresh();
@@ -102,6 +109,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> _refresh() async {
     final current = session;
+    Future<void>? bookSync;
     try {
       if (current == null) return;
       if (current.expired) {
@@ -110,6 +118,7 @@ class AppState extends ChangeNotifier {
       }
       syncing = true;
       notifyListeners();
+      bookSync = _refreshWag5(current.token);
       final changed = await repository.sync(current.token);
       if (session?.token != current.token) return;
       if (changed || entries.isEmpty) await _readCache(current.token);
@@ -126,9 +135,40 @@ class AppState extends ChangeNotifier {
       offline = true;
       debugPrint('TSD refresh deferred: ${error.runtimeType}');
     } finally {
+      await bookSync;
       _sync = null;
       syncing = false;
       notifyListeners();
+    }
+  }
+
+  Future<void> _restoreContent(String token) async {
+    await Future.wait([_readCache(token), _readWag5Cache(token)]);
+  }
+
+  Future<void> _readWag5Cache(String token) async {
+    final cached = await repository.cachedWag5();
+    if (session?.token == token) wag5 = cached;
+  }
+
+  Future<void> _refreshWag5(String token) async {
+    syncingWag5 = true;
+    wag5DownloadFailed = false;
+    notifyListeners();
+    try {
+      final downloaded = await repository.syncWag5(
+        token,
+        hasBook: wag5 != null,
+      );
+      if (session?.token == token && downloaded != null) wag5 = downloaded;
+    } catch (error) {
+      if (session?.token == token) wag5DownloadFailed = true;
+      debugPrint('WAG5 refresh deferred: ${error.runtimeType}');
+    } finally {
+      if (session?.token == token) {
+        syncingWag5 = false;
+        notifyListeners();
+      }
     }
   }
 
