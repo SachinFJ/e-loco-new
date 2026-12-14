@@ -174,7 +174,13 @@ class _TopicLibraryState extends State<_TopicLibrary> {
                                         top: Radius.circular(16),
                                       ),
                                       child: AspectRatio(
-                                        aspectRatio: 3.15,
+                                        aspectRatio:
+                                            MediaQuery.textScalerOf(
+                                                  context,
+                                                ).scale(22) >
+                                                30
+                                            ? 2.25
+                                            : 3.15,
                                         child: Stack(
                                           fit: StackFit.expand,
                                           children: [

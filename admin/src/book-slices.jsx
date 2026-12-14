@@ -145,6 +145,15 @@ function BookReader({ slug, book, t }) {
   const [query, setQuery] = useState('');
   const chapter = book.chapters.find((item) => item.number === chapterNumber);
   const current = chapter.slices[sliceIndex];
+  const systems = useMemo(() => {
+    const firstTopic = new Map();
+    for (const [index, slice] of chapter.slices.entries()) {
+      if (!slice.code) continue;
+      const id = slice.code.slice(1, 3);
+      if (!firstTopic.has(id)) firstTopic.set(id, index);
+    }
+    return firstTopic;
+  }, [chapter]);
   const ownPage = book.pages[current.page - 1];
   const pages = new Set([current.page, ...current.blocks.map((block) => block.page)]);
   const printedPage = (page) => book.pages[page - 1].printed;
@@ -279,6 +288,24 @@ function BookReader({ slug, book, t }) {
                   ))}
                 </select>
               </label>
+              {systems.size > 1 && (
+                <label className="book-chapter-label subsystem-jump">
+                  {t('Jump to subsystem', 'सब-सिस्टम पर जाएँ')}
+                  <select
+                    value={current.code?.slice(1, 3) ?? ''}
+                    onChange={(event) => select(chapterNumber, systems.get(event.target.value))}
+                  >
+                    <option value="" disabled>
+                      {t('Choose a subsystem', 'सब-सिस्टम चुनें')}
+                    </option>
+                    {[...systems].map(([id, index]) => (
+                      <option key={id} value={id}>
+                        SS {id} · {chapter.slices[index].code}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <nav aria-label={t('Chapter sections', 'अध्याय के सेक्शन')} className="book-slice-list">
                 {chapter.slices.map((slice, index) => (
                   <button
@@ -309,7 +336,10 @@ function BookReader({ slug, book, t }) {
             </h2>
             {topics && (
               <p>
-                {t('Topic', 'विषय')} {sliceIndex + 1} / {chapter.slices.length}
+                {t('Topic', 'विषय')} {sliceIndex + 1} / {chapter.slices.length} ·{' '}
+                {book.locale === 'en'
+                  ? t('English original', 'मूल पाठ अंग्रेज़ी में है')
+                  : t('Hindi original', 'मूल पाठ हिंदी में है')}
               </p>
             )}
             {!topics && pages.size > 1 && (

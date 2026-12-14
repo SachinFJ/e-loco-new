@@ -1792,7 +1792,7 @@ class _EntryList extends StatelessWidget {
         final entry = entries[index];
         final details = [
           if (!codeFirst && entry.code.isNotEmpty) entry.code,
-          if (showFamily)
+          if (showFamily || entry.isBookTopic)
             entry.illustratedBook?.title(state.locale) ??
                 (entry.inDirectory
                     ? state.label(
@@ -1802,9 +1802,15 @@ class _EntryList extends StatelessWidget {
                     : familyName(entry.family, state.locale)),
         ];
         final tile = ActionRow(
-          title: codeFirst && entry.code.isNotEmpty ? entry.code : entry.title,
+          title: codeFirst && entry.code.isNotEmpty
+              ? entry.code
+              : entry.readingTitle,
           detail: codeFirst && entry.code.isNotEmpty
-              ? entry.title
+              ? [
+                  entry.readingTitle,
+                  if (entry.isBookTopic)
+                    entry.illustratedBook!.title(state.locale),
+                ].join(' · ')
               : details.isEmpty
               ? null
               : details.join(' · '),
@@ -2312,6 +2318,20 @@ class ArticleScreen extends StatelessWidget {
                   text: entry.source,
                 ),
               ],
+              if (entry.isBookTopic &&
+                  (book == IllustratedBook.quickTips
+                      ? state.locale == 'hi'
+                      : state.locale == 'en'))
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    state.label(
+                      'Original text in Hindi',
+                      'मूल पाठ अंग्रेज़ी में है',
+                    ),
+                    style: smallStyle,
+                  ),
+                ),
               const SizedBox(height: 14),
               SelectionArea(
                 child: Html(
