@@ -7,7 +7,7 @@ const root = resolve('data/book-slices');
 const site = 'https://locotsd.shikshaksaathi.in/api';
 const specs = [
   { slug: 'three-phase-quick-tips', count: 59, chapters: 7, topics: 64, section: 'quick' },
-  { slug: 'three-phase-hindi-manual', count: 299, chapters: 19, topics: 438, section: 'instructions' },
+  { slug: 'three-phase-hindi-manual', count: 299, chapters: 19, topics: 204, section: 'instructions' },
 ];
 const digest = (data) => createHash('sha256').update(data).digest('hex');
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -95,7 +95,11 @@ try {
     await parallel(
       ids,
       async (id) => {
-        if (!verifyOnly && changed) {
+        if (
+          !verifyOnly &&
+          changed &&
+          !before.chapters.some((c) => c.slices.some((s) => s.blocks.some((b) => b.mediaId === id)))
+        ) {
           const bytes = await readFile(join(dir, 'media', id + '.jpg'));
           if (digest(bytes) !== id) throw new Error('Invalid image');
           const result = await admin('/book-slices/media/' + id, {
@@ -134,6 +138,7 @@ try {
       catalog.entries.filter((e) => e.articleKey.startsWith(spec.slug + '-topic-')).map((e) => [e.id, e]),
     );
     if (!spec.ids.every((id) => media.has(id))) throw new Error('Missing media in snapshot');
+    if (entries.size !== spec.entries.length) throw new Error('Unexpected entries for ' + spec.slug);
     for (const row of spec.entries) {
       const entry = entries.get(row.id);
       for (const field of ['code', 'title', 'html', 'directoryOrder', 'searchText', 'source']) {

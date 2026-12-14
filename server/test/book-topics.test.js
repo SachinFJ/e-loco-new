@@ -23,7 +23,7 @@ const book = {
   pages: [{ sourceMediaId: a }, { sourceMediaId: b }],
   chapters: [{ number: 17, title: 'Directory', titleHi: 'निर्देशिका', slices: [topic, { ...topic, page: 2 }] }],
 };
-test('Topics share pages without collisions and preserve both languages, figures and originals', () => {
+test('Topics share pages without collisions and preserve both languages, figures and omit page links', () => {
   const rows = topicEntries(book, spec);
   assert.equal(new Set(rows.map((e) => e.id)).size, 4);
   const [en, hi] = rows;
@@ -35,17 +35,36 @@ test('Topics share pages without collisions and preserve both languages, figures
   assert.equal(en.html.split('Loco pilot action').length, 2);
   assert.match(en.html, /<td>y &amp; z/);
   assert.ok(!en.html.includes('<script>'));
-  for (const id of [a, b]) assert.ok(en.html.includes('href="media/' + id + '"'));
+  assert.doesNotMatch(en.html, /PDF|View original|<hr/);
+  assert.doesNotMatch(hi.html, /मूल प्रति देखें/);
   assert.ok(en.html.includes('src="media/' + c + '"'));
 });
 test('Incomplete material, page scans alone and other book types are rejected', () => {
   assert.ok(!validTopicBook(book, spec));
   const full = {
     pages: Array(299).fill(book.pages[0]),
-    chapters: Array.from({ length: 19 }, (_, number) => ({ ...book.chapters[0], number })),
+    chapters: Array.from({ length: 19 }, (_, number) => ({ ...book.chapters[0], number, slices: [topic] })),
   };
   assert.ok(validTopicBook(full, spec));
   assert.ok(!validTopicBook(full, {}));
+  full.chapters[1].slices = [topic, topic];
+  assert.ok(!validTopicBook(full, spec));
   full.chapters[1].slices = [{ ...topic, blocks: [topic.blocks[3]] }];
   assert.ok(!validTopicBook(full, spec));
+});
+test('Chapter heading, subheading and numbered items stay in a single searchable article', () => {
+  const blocks = ['chapter', 'heading', 'subheading', undefined, undefined].map((role, i) => ({
+    type: 'text',
+    page: i === 4 ? 2 : 1,
+    role,
+    text: ['अध्याय 3', 'विशेषताएँ', 'प्रकार', '1. पहला', '2. दूसरा'][i],
+  }));
+  const rows = topicEntries(
+    { ...book, chapters: [{ number: 3, title: 'Example', titleHi: 'उदाहरण', slices: [{ ...topic, blocks }] }] },
+    spec,
+  );
+  assert.equal(rows.length, 2);
+  assert.equal(rows[1].html, '<h3>विशेषताएँ</h3><h4>प्रकार</h4><p>1. पहला</p><p>2. दूसरा</p>');
+  assert.match(rows[1].searchText, /अध्याय 3/);
+  assert.match(rows[1].searchText, /दूसरा/);
 });

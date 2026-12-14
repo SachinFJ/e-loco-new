@@ -374,19 +374,17 @@ class TsdRepository {
     final entries = (snapshot['entries'] as List<dynamic>)
         .cast<Map<String, dynamic>>();
     final standardMedia = <String>{};
-    final bookMedia = <String>{};
+    // Archive scans live in MySQL for editors, not in the offline reading set.
     for (final data in entries) {
       final entry = TsdEntry.fromJson(data);
-      final set = entry.illustratedBook?.downloadsOnDemand == true
-          ? bookMedia
-          : standardMedia;
-      set.addAll(entry.imageIds);
+      if (entry.illustratedBook?.downloadsOnDemand != true) {
+        standardMedia.addAll(entry.imageIds);
+      }
     }
-    final deferred = bookMedia.difference(standardMedia);
     await _downloadMissing(
       db,
       token,
-      mediaIds.difference(localMedia).difference(deferred),
+      standardMedia.intersection(mediaIds).difference(localMedia),
     );
 
     await db.transaction((transaction) async {

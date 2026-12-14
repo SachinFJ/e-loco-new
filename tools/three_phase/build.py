@@ -9,6 +9,7 @@ import re
 from collections import defaultdict
 import pymupdf as fitz
 from surekh import lines, decode
+from chapters import compose_chapter
 
 base=Path('data/book-slices')
 def load(slug,filename):
@@ -353,6 +354,7 @@ def manual(filename):
         ch['number']-=1
         if ch['number']==17:faults(ch)
         else:chapter_body(ch)
+        compose_chapter(ch)
     finish()
 
 if __name__=='__main__':

@@ -154,6 +154,11 @@ function BookReader({ slug, book, t }) {
     }
     return firstTopic;
   }, [chapter]);
+  const manual = slug === 'three-phase-hindi-manual' && topics;
+  const reading = manual && chapterNumber >= 1 && chapterNumber <= 16 && chapter.slices.length === 1;
+  const headings = reading
+    ? current.blocks.flatMap((block, index) => (block.role === 'heading' ? [{ block, index }] : []))
+    : [];
   const ownPage = book.pages[current.page - 1];
   const pages = new Set([current.page, ...current.blocks.map((block) => block.page)]);
   const printedPage = (page) => book.pages[page - 1].printed;
@@ -200,7 +205,16 @@ function BookReader({ slug, book, t }) {
     requestAnimationFrame(() => {
       const link = active.current;
       if (link) link.parentElement.scrollTop = link.offsetTop - link.parentElement.clientHeight / 2;
-      article.current?.scrollIntoView({ block: 'start' });
+      const search = query.trim().normalize('NFC').toLocaleLowerCase();
+      const match =
+        manual &&
+        search &&
+        Array.from(article.current?.querySelectorAll('.book-text,h3,h4,td') ?? []).find((el) =>
+          el.textContent.normalize('NFC').toLocaleLowerCase().includes(search),
+        );
+      (match || article.current)?.scrollIntoView({ block: match ? 'center' : 'start' });
+      if (match)
+        match.animate([{ backgroundColor: '#fff0a6' }, { backgroundColor: 'transparent' }], { duration: 3200 });
     });
   }
   const sliceTitle = (slice) => t(slice.title, slice.titleHi || slice.title);
@@ -225,8 +239,14 @@ function BookReader({ slug, book, t }) {
         <div>
           <h1>{book.title}</h1>
           <p>
-            {chapterCount} {t('chapters', 'अध्याय')} ·{' '}
-            {topics ? count + ' ' + t('topics', 'विषय') : book.pages.length + ' ' + t('PDF pages', 'PDF पेज')}
+            {manual ? (
+              t('16 chapters · Fault directory', '16 अध्याय · दोष निवारण निर्देशिका')
+            ) : (
+              <>
+                {chapterCount} {t('chapters', 'अध्याय')} ·{' '}
+                {topics ? count + ' ' + t('topics', 'विषय') : book.pages.length + ' ' + t('PDF pages', 'PDF पेज')}
+              </>
+            )}
           </p>
         </div>
         <span className="book-source">{book.sourceName}</span>
@@ -307,19 +327,34 @@ function BookReader({ slug, book, t }) {
                 </label>
               )}
               <nav aria-label={t('Chapter sections', 'अध्याय के सेक्शन')} className="book-slice-list">
-                {chapter.slices.map((slice, index) => (
-                  <button
-                    type="button"
-                    key={index}
-                    className={'slice-link depth-' + slice.depth}
-                    ref={index === sliceIndex ? active : null}
-                    aria-current={index === sliceIndex ? 'page' : undefined}
-                    onClick={() => select(chapterNumber, index)}
-                  >
-                    <span>{sliceTitle(slice)}</span>
-                    <small>{topics ? index + 1 : (printedPage(slice.page) ?? 'PDF ' + slice.page)}</small>
-                  </button>
-                ))}
+                {reading
+                  ? headings.map(({ block, index }) => (
+                      <button
+                        className="slice-link"
+                        type="button"
+                        key={index}
+                        onClick={() =>
+                          article.current
+                            ?.querySelector('[data-heading="' + index + '"]')
+                            ?.scrollIntoView({ block: 'start' })
+                        }
+                      >
+                        {block.text.replace(/\s+-$/, '')}
+                      </button>
+                    ))
+                  : chapter.slices.map((slice, index) => (
+                      <button
+                        type="button"
+                        key={index}
+                        className={'slice-link depth-' + slice.depth}
+                        ref={index === sliceIndex ? active : null}
+                        aria-current={index === sliceIndex ? 'page' : undefined}
+                        onClick={() => select(chapterNumber, index)}
+                      >
+                        <span>{sliceTitle(slice)}</span>
+                        <small>{topics ? index + 1 : (printedPage(slice.page) ?? 'PDF ' + slice.page)}</small>
+                      </button>
+                    ))}
               </nav>
             </>
           )}
@@ -327,14 +362,14 @@ function BookReader({ slug, book, t }) {
         <article ref={article} className="book-article surface" lang={book.locale || 'hi'}>
           <header className="book-article-head">
             <span className="book-chapter-name">
-              {chapter.number ? t('Chapter ', 'अध्याय ') + chapter.number + ' · ' : ''}
-              {chapterTitle(chapter)}
+              {chapter.number ? t('Chapter ', 'अध्याय ') + chapter.number + (reading ? '' : ' · ') : ''}
+              {!reading && chapterTitle(chapter)}
             </span>
             <h2>
               {current.code && <span className="reader-code">{current.code}</span>}
               {current.code ? sliceTitle(current).replace(current.code + ' · ', '') : sliceTitle(current)}
             </h2>
-            {topics && (
+            {topics && !reading && (
               <p>
                 {t('Topic', 'विषय')} {sliceIndex + 1} / {chapter.slices.length} ·{' '}
                 {book.locale === 'en'
@@ -355,6 +390,7 @@ function BookReader({ slug, book, t }) {
             </p>
           )}
           {current.blocks.map((block, index) => {
+            if (block.role === 'chapter') return null;
             if (
               block.role === 'heading' &&
               current.blocks.length > 1 &&
@@ -374,6 +410,8 @@ function BookReader({ slug, book, t }) {
                 {block.type === 'text' ? (
                   <BookText
                     block={block}
+                    index={index}
+                    reading={reading}
                     t={t}
                     continuation={index > 0 && current.blocks[index - 1].role === block.role}
                   />
@@ -397,7 +435,9 @@ function BookReader({ slug, book, t }) {
               </React.Fragment>
             );
           })}
-          {topics && <SourcePages key={chapterNumber + '-' + sliceIndex} pages={pages} book={book} t={t} />}
+          {topics && !manual && (
+            <SourcePages key={chapterNumber + '-' + sliceIndex} pages={pages} book={book} t={t} />
+          )}
           {children.length > 0 && (
             <div className="book-child-sections">
               <h3>{t('Subsections', 'उप-सेक्शन')}</h3>
@@ -428,10 +468,10 @@ function BookReader({ slug, book, t }) {
               onClick={() => select(...previous)}
             >
               <ChevronLeft size={17} />
-              {t('Previous section', 'पिछला सेक्शन')}
+              {reading ? t('Previous chapter', 'पिछला अध्याय') : t('Previous section', 'पिछला सेक्शन')}
             </button>
             <button type="button" className="button secondary" disabled={!next} onClick={() => select(...next)}>
-              {t('Next section', 'अगला सेक्शन')}
+              {reading ? t('Next chapter', 'अगला अध्याय') : t('Next section', 'अगला सेक्शन')}
               <ChevronRight size={17} />
             </button>
           </div>
@@ -456,9 +496,18 @@ function SourcePages({ pages, book, t }) {
   );
 }
 
-function BookText({ block, t, continuation }) {
+function BookText({ block, t, continuation, index, reading }) {
   const role = block.role;
-  if (role === 'heading') return <h3>{block.text}</h3>;
+  if (role === 'heading') return <h3 data-heading={index}>{block.text.replace(/\s+-$/, '')}</h3>;
+  if (role === 'subheading') return <h4>{block.text.replace(/\s+-$/, '')}</h4>;
+  const point = reading && block.text.match(/^(\d{1,3}[.)]|•)\s+(.+)$/s);
+  if (point)
+    return (
+      <div className="book-text printed-point">
+        <strong>{point[1]}</strong>
+        <span>{point[2]}</span>
+      </div>
+    );
   const label = {
     message: t('Fault message', 'फ़ॉल्ट संदेश'),
     lamp: t('Indications', 'संकेतक बत्तियाँ'),

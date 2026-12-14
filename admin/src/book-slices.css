@@ -418,3 +418,24 @@
     max-height: 210px;
   }
 }
+
+.topic-reader .book-article h3[data-heading] {
+  scroll-margin-top: 100px;
+  font-size: 19px;
+}
+.topic-reader .book-article h4 {
+  margin: 20px 0 6px;
+  font-size: 17px;
+  line-height: 1.55;
+}
+.topic-reader .printed-point {
+  display: grid;
+  grid-template-columns: minmax(1.6em, max-content) minmax(0, 1fr);
+  gap: 6px;
+}
+.printed-point strong {
+  color: #174f9d;
+}
+.book-slice-list:empty {
+  display: none;
+}

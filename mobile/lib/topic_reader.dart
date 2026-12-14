@@ -73,6 +73,9 @@ class _TopicLibraryState extends State<_TopicLibrary> {
     final t = state.label;
     final count = items?.length ?? widget.pages.length;
     final manual = widget.book == IllustratedBook.hindiManual;
+    final chapters = groups.values
+        .where((g) => g.first.manualChapter != null)
+        .length;
     final caption = group == null
         ? t('Contents', 'विषय सूची')
         : group.first.source;
@@ -223,7 +226,15 @@ class _TopicLibraryState extends State<_TopicLibrary> {
                                                       size: 25,
                                                     ),
                                                     Text(
-                                                      '$count ${manual ? t('topics', 'विषय') : t('tips', 'टिप्स')}',
+                                                      manual
+                                                          ? t(
+                                                              '$chapters chapters',
+                                                              '$chapters अध्याय',
+                                                            )
+                                                          : t(
+                                                              '$count tips',
+                                                              '$count टिप्स',
+                                                            ),
                                                       style: sectionStyle
                                                           .copyWith(
                                                             color: Colors.white,
@@ -308,10 +319,12 @@ class _TopicLibraryState extends State<_TopicLibrary> {
                           padding: const EdgeInsets.only(bottom: 9),
                           child: ActionRow(
                             title: entries.first.source,
-                            detail: t(
-                              '$length ${length == 1 ? 'topic' : 'topics'}',
-                              '$length विषय',
-                            ),
+                            detail: entries.first.manualChapter != null
+                                ? null
+                                : t(
+                                    '$length ${length == 1 ? 'topic' : 'topics'}',
+                                    '$length विषय',
+                                  ),
                             leading: Container(
                               width: 42,
                               height: 46,
@@ -329,7 +342,9 @@ class _TopicLibraryState extends State<_TopicLibrary> {
                                       ),
                                     ),
                             ),
-                            onTap: () => select(id),
+                            onTap: () => entries.first.manualChapter != null
+                                ? _openArticle(context, state, entries.first)
+                                : select(id),
                           ),
                         );
                       }
@@ -341,7 +356,12 @@ class _TopicLibraryState extends State<_TopicLibrary> {
                           borderRadius: radius,
                           clipBehavior: Clip.antiAlias,
                           child: InkWell(
-                            onTap: () => _openArticle(context, state, entry),
+                            onTap: () => _openArticle(
+                              context,
+                              state,
+                              entry,
+                              query: query,
+                            ),
                             child: Padding(
                               padding: const EdgeInsets.fromLTRB(
                                 16,
@@ -372,7 +392,8 @@ class _TopicLibraryState extends State<_TopicLibrary> {
                                             color: ink,
                                           ),
                                         ),
-                                        if (searching)
+                                        if (searching &&
+                                            entry.source != entry.title)
                                           Text(entry.source, style: smallStyle),
                                       ],
                                     ),

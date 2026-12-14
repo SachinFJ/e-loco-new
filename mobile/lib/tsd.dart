@@ -55,14 +55,26 @@ class TsdEntry {
       ? articleKey.split('-').reversed.elementAt(1)
       : null;
   bool get isBookTopic => topicChapter != null;
+  int? get manualChapter {
+    if (illustratedBook != IllustratedBook.hindiManual) return null;
+    final number = int.tryParse(topicChapter ?? '');
+    return number != null && number >= 1 && number <= 16 ? number : null;
+  }
+
+  // Cached editions had a scan footer after every short paragraph.
+  String get readerHtml =>
+      isBookTopic ? html.split(_archiveFooter).first : html;
   String get readingTitle =>
       isBookTopic && code.isNotEmpty && title.startsWith('$code · ')
       ? title.substring(code.length + 3)
       : title;
   Iterable<String> get imageIds =>
-      _imageSource.allMatches(html).map((match) => match.group(1)!);
+      _imageSource.allMatches(readerHtml).map((match) => match.group(1)!);
 }
 
+final _archiveFooter = RegExp(
+  r'<hr\s*/?><h4>(?:View original|मूल प्रति देखें)</h4>',
+);
 final _imageSource = RegExp(r'''(?:src|href)=["']media/([0-9a-f]{64})["']''');
 
 enum IllustratedBook {

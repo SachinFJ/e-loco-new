@@ -22,7 +22,11 @@ function render(block, locale, previous) {
     );
   }
   const value = escape(block.text);
-  if (block.role === 'heading') return '<h3>' + value + '</h3>';
+  if (block.role === 'chapter') return '';
+  if (block.role === 'heading' || block.role === 'subheading') {
+    const tag = block.role === 'heading' ? 'h3' : 'h4';
+    return '<' + tag + '>' + value.replace(/\s+[-:]$/, '') + '</' + tag + '>';
+  }
   if (block.role === 'system') return '<blockquote>' + value + '</blockquote>';
   if (block.role === 'caption') return '<p><i>' + value + '</i></p>';
   const label = block.role !== previous?.role && labels[block.role]?.[locale === 'hi' ? 1 : 0];
@@ -43,6 +47,11 @@ export function validTopicBook(book, spec) {
       (chapter, index) =>
         chapter.number === expected[2] + index &&
         chapter.titleHi &&
+        (spec.section !== 'instructions' ||
+          index === 0 ||
+          index > 16 ||
+          (chapter.slices.length === 1 &&
+            chapter.slices[0].blocks.some((b) => b.role !== 'chapter' && b.type !== 'image'))) &&
         chapter.slices.every((s) => s.titleHi && s.blocks.length && s.blocks.some((b) => b.type !== 'image')),
     )
   );
@@ -80,12 +89,14 @@ export function topicEntries(book, spec) {
           );
         });
         const html = cleanContent(
-          content +
-            '<hr><h4>' +
-            (hi ? 'मूल प्रति देखें' : 'View original') +
-            '</h4><p>' +
-            references.join('　') +
-            '</p>',
+          spec.section === 'instructions'
+            ? content
+            : content +
+                '<hr><h4>' +
+                (hi ? 'मूल प्रति देखें' : 'View original') +
+                '</h4><p>' +
+                references.join('　') +
+                '</p>',
         );
         return {
           id: key + '-' + locale + '.html',
@@ -106,6 +117,7 @@ export function topicEntries(book, spec) {
             chapter.title,
             chapter.titleHi,
             topic.keywords,
+            ...topic.blocks.filter((b) => b.role === 'chapter').map((b) => b.text),
             searchableText(html),
           ]
             .filter(Boolean)

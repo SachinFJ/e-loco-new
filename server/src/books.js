@@ -23,7 +23,7 @@ const illustratedBooks = new Map([
   ['three-phase-hindi-manual', { prefix: 'three-phase-hindi-manual-', source: 'Three Phase Hindi Manual · Central Railway', section: 'instructions' }],
 ]);
 const block = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('text'), page: pageNumber, text: z.string().min(1).max(60000), role: z.enum(['heading','system','caption','message','lamp','effect','action']).optional() }),
+  z.object({ type: z.literal('text'), page: pageNumber, text: z.string().min(1).max(60000), role: z.enum(['heading','subheading','chapter','system','caption','message','lamp','effect','action']).optional() }),
   z.object({ type: z.literal('table'), page: pageNumber, rows: z.array(z.array(cell).min(1).max(40)).min(1).max(300) }),
   z.object({ type: z.literal('image'), page: pageNumber, mediaId: digest, alt: title }),
 ]);

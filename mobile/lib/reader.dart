@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_html/flutter_html.dart';
 import 'package:flutter_html_table/flutter_html_table.dart';
+import 'package:html/dom.dart' as dom;
+import 'package:html/parser.dart' show parseFragment;
 
 import 'content_reader.dart';
 import 'design.dart';
@@ -16,6 +18,7 @@ import 'wag5.dart';
 import 'wag5_reader.dart';
 
 part 'topic_reader.dart';
+part 'chapter_reader.dart';
 
 IconData _sectionIcon(String section) => switch (section) {
   'quick' => Icons.handyman_outlined,
@@ -36,10 +39,16 @@ List<TsdEntry> _articlesForLanguage(Iterable<TsdEntry> entries, String locale) {
     ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
 }
 
-void _openArticle(BuildContext context, AppState state, TsdEntry entry) {
+void _openArticle(
+  BuildContext context,
+  AppState state,
+  TsdEntry entry, {
+  String query = '',
+}) {
   Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (context) => ArticleScreen(state: state, selected: entry),
+      builder: (context) =>
+          ArticleScreen(state: state, selected: entry, query: query),
     ),
   );
 }
@@ -785,6 +794,11 @@ class _IllustratedBookLink extends StatelessWidget {
     final items = _illustratedPages(state, book);
     final count = items.length;
     final topics = items.firstOrNull?.isBookTopic == true;
+    final chapters = items
+        .map((e) => e.manualChapter)
+        .whereType<int>()
+        .toSet()
+        .length;
     final (icon, tone) = switch (book) {
       IllustratedBook.abb => (Icons.location_on_outlined, mint),
       IllustratedBook.underframe => (Icons.fact_check_outlined, coral),
@@ -798,6 +812,11 @@ class _IllustratedBookLink extends StatelessWidget {
         leading: _Cover(icon, tone),
         detail: count == 0
             ? null
+            : chapters > 0
+            ? state.label(
+                '$chapters chapters · Fault directory',
+                '$chapters अध्याय · दोष निवारण',
+              )
             : topics
             ? state.label('$count topics · Illustrated', '$count विषय · सचित्र')
             : state.label('$count pages · Illustrated', '$count पेज · सचित्र'),
@@ -1724,6 +1743,7 @@ class _EntryList extends StatelessWidget {
     required this.entries,
     this.showFamily = false,
     this.codeFirst = false,
+    this.query = '',
     this.showTestGroups = false,
     this.heading,
     this.icon,
@@ -1735,6 +1755,7 @@ class _EntryList extends StatelessWidget {
   final List<TsdEntry> entries;
   final bool showFamily;
   final bool codeFirst;
+  final String query;
   final bool showTestGroups;
   final String? heading;
   final IconData? icon;
@@ -1830,7 +1851,7 @@ class _EntryList extends StatelessWidget {
                 : linkInk,
             size: 36,
           ),
-          onTap: () => _openArticle(context, state, entry),
+          onTap: () => _openArticle(context, state, entry, query: query),
         );
         if (groupQuiz &&
             (index == 0 ||
@@ -2085,6 +2106,7 @@ class _SearchScreenState extends State<_SearchScreen> {
                     state: state,
                     entries: browseEntries,
                     codeFirst: widget.scope.byNumber,
+                    query: _term,
                   ),
                 )
               else if (_term.isEmpty)
@@ -2189,6 +2211,7 @@ class _SearchScreenState extends State<_SearchScreen> {
                                 showFamily:
                                     widget.scope == TsdSearchScope.library,
                                 codeFirst: widget.scope.byNumber,
+                                query: _term,
                                 groupQuiz: groupQuiz,
                                 bookResults:
                                     book != null && bookMatches.isNotEmpty
@@ -2245,7 +2268,13 @@ class _SearchScreenState extends State<_SearchScreen> {
 }
 
 class ArticleScreen extends StatelessWidget {
-  const ArticleScreen({super.key, required this.state, required this.selected});
+  const ArticleScreen({
+    super.key,
+    required this.state,
+    required this.selected,
+    this.query = '',
+  });
+  final String query;
   final AppState state;
   final TsdEntry selected;
 
@@ -2263,6 +2292,20 @@ class ArticleScreen extends StatelessWidget {
                         : state.locale),
           )
           .firstOrNull;
+      if (selected.manualChapter != null) {
+        final parts = _illustratedPages(state, IllustratedBook.hindiManual)
+            .where((item) => item.manualChapter == selected.manualChapter)
+            .toList();
+        if (parts.isNotEmpty) {
+          return _ManualChapter(
+            key: ValueKey((parts.first.id, parts.length)),
+            state: state,
+            parts: parts,
+            selected: selected,
+            query: query,
+          );
+        }
+      }
       if (entry == null) {
         return Scaffold(
           appBar: contentAppBar(
@@ -2334,41 +2377,7 @@ class ArticleScreen extends StatelessWidget {
                 ),
               const SizedBox(height: 14),
               SelectionArea(
-                child: Html(
-                  data: entry.html,
-                  style: _articleStyles(),
-                  extensions: [
-                    _ScrollableArticleTable(
-                      scrollHint: state.label(
-                        'Swipe to see more columns',
-                        'बाकी कॉलम देखने के लिए बाएँ स्वाइप करें',
-                      ),
-                    ),
-                    TagExtension(
-                      tagsToExtend: {'img'},
-                      builder: (extension) {
-                        final source = extension.attributes['src'] ?? '';
-                        return _DiagramImage(
-                          key: ValueKey(source),
-                          state: state,
-                          source: source,
-                          alt: extension.attributes['alt'] ?? '',
-                        );
-                      },
-                    ),
-                  ],
-                  onLinkTap: (url, attributes, element) {
-                    if (url != null && url.startsWith('media/')) {
-                      _showDiagram(context, state, url);
-                    } else if (url != null && url.startsWith('article/')) {
-                      final id = Uri.decodeComponent(url.substring(8));
-                      final target = state.entries
-                          .where((entry) => entry.id == id)
-                          .firstOrNull;
-                      if (target != null) _openArticle(context, state, target);
-                    }
-                  },
-                ),
+                child: _articleBody(context, state, entry.readerHtml),
               ),
               if (book != null)
                 _IllustratedPageNavigation(
@@ -2383,6 +2392,40 @@ class ArticleScreen extends StatelessWidget {
     },
   );
 }
+
+Widget _articleBody(BuildContext context, AppState state, String data) => Html(
+  data: data,
+  style: _articleStyles(),
+  extensions: [
+    _ScrollableArticleTable(
+      scrollHint: state.label(
+        'Swipe to see more columns',
+        'बाकी कॉलम देखने के लिए बाएँ स्वाइप करें',
+      ),
+    ),
+    TagExtension(
+      tagsToExtend: {'img'},
+      builder: (extension) {
+        final source = extension.attributes['src'] ?? '';
+        return _DiagramImage(
+          key: ValueKey(source),
+          state: state,
+          source: source,
+          alt: extension.attributes['alt'] ?? '',
+        );
+      },
+    ),
+  ],
+  onLinkTap: (url, attributes, element) {
+    if (url != null && url.startsWith('media/')) {
+      _showDiagram(context, state, url);
+    } else if (url != null && url.startsWith('article/')) {
+      final id = Uri.decodeComponent(url.substring(8));
+      final target = state.entries.where((entry) => entry.id == id).firstOrNull;
+      if (target != null) _openArticle(context, state, target);
+    }
+  },
+);
 
 Map<String, Style> _articleStyles() => {
   'body': Style(
