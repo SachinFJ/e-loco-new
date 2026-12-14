@@ -426,125 +426,152 @@ class _BookRow extends StatelessWidget {
   );
 }
 
-class _BookArticle extends StatelessWidget {
+class _BookArticle extends StatefulWidget {
   const _BookArticle({
     required this.state,
     required this.book,
     required this.slice,
+    this.initialSize = chapterBodySize,
   });
   final AppState state;
   final Wag5Book book;
   final BookSlice slice;
+  final double initialSize;
 
-  void _open(BuildContext context, BookSlice next) =>
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute<void>(
-          builder: (_) => _BookArticle(state: state, book: book, slice: next),
-        ),
-      );
+  @override
+  State<_BookArticle> createState() => _BookArticleState();
+}
 
-  Widget _pageLabel(int number) {
-    final printed = book.pages[number - 1].printed;
-    return Padding(
-      padding: const EdgeInsets.only(top: 14, bottom: 12),
-      child: ContentCallout(
-        icon: Icons.description_outlined,
-        text: [
-          state.label('PDF page $number', 'PDF पेज $number'),
-          if (printed != null)
-            state.label('Book page $printed', 'किताब का पेज $printed'),
-        ].join(' · '),
+class _BookArticleState extends State<_BookArticle> {
+  late double _size = widget.initialSize;
+
+  void _open(BookSlice next) => Navigator.of(context).pushReplacement(
+    MaterialPageRoute<void>(
+      builder: (_) => _BookArticle(
+        state: widget.state,
+        book: widget.book,
+        slice: next,
+        initialSize: _size,
       ),
-    );
-  }
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
+    final book = widget.book;
+    final slice = widget.slice;
+    final t = widget.state.label;
     final chapter = book.chapters.firstWhere(
       (item) => item.number == slice.chapterNumber,
     );
     final index = chapter.slices.indexOf(slice);
-    final blocks = slice.blocks;
     final children = chapter.slices
         .skip(index + 1)
         .takeWhile((item) => item.depth > slice.depth)
         .where((item) => item.depth == slice.depth + 1);
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: contentAppBar(title: book.title),
+      appBar: contentAppBar(
+        title: book.title,
+        actions: [
+          chapterSizeMenu(
+            size: _size,
+            label: t,
+            onChanged: (value) => setState(() => _size = value),
+          ),
+        ],
+      ),
       body: ReaderBody(
         child: SelectionArea(
           child: ListView(
-            padding: readerInset,
+            padding: EdgeInsets.zero,
             children: [
-              ContentHeading(
-                contextLabel: slice.chapter,
-                title: slice.title,
-                badge: Text(
-                  state.label('Hindi source', 'हिंदी मूल'),
-                  style: readerBodyText.copyWith(fontSize: 12, color: linkInk),
+              Padding(
+                padding: chapterHeadingInset,
+                child: ContentHeading(
+                  contextLabel: slice.chapter,
+                  title: slice.title,
                 ),
               ),
-              if (blocks.isEmpty) ...[
-                _pageLabel(slice.page),
-                if (book.pages[slice.page - 1].figureOnly)
-                  Text(
-                    state.label(
-                      'Figure page in the source PDF.',
-                      'मूल PDF में यह चित्र वाला पेज है।',
-                    ),
+              if (slice.blocks.isEmpty && children.isEmpty)
+                Padding(
+                  padding: chapterTextInset,
+                  child: Text(
+                    book.pages[slice.page - 1].figureOnly
+                        ? t(
+                            'Figure page in the source PDF.',
+                            'मूल PDF में यह चित्र वाला पेज है।',
+                          )
+                        : t(
+                            'No text in this section.',
+                            'इस सेक्शन में कोई पाठ नहीं है।',
+                          ),
+                    style: chapterTextStyle(_size),
                   ),
-              ],
-              for (final (position, block) in blocks.indexed) ...[
-                if (position == 0 || blocks[position - 1].page != block.page)
-                  _pageLabel(block.page),
+                ),
+              for (final block in slice.blocks)
                 if (block.rows case final List<List<String>> rows)
-                  _BookTable(state: state, rows: rows)
+                  _BookTable(state: widget.state, rows: rows, size: _size)
                 else
                   for (final paragraph in bookParagraphs(block.text!))
-                    _BookParagraph(text: paragraph),
-              ],
+                    Padding(
+                      padding: chapterTextInset,
+                      child: _paragraph(paragraph),
+                    ),
               if (children.isNotEmpty) ...[
-                const Divider(),
-                Text(
-                  state.label('Subsections', 'उप-सेक्शन'),
-                  style: readerBodyText.copyWith(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: headerInk,
+                Padding(
+                  padding: chapterTextInset,
+                  child: chapterSubheading(
+                    t('Subsections', 'उप-सेक्शन'),
+                    _size,
                   ),
                 ),
                 for (final child in children)
-                  _BookRow(
-                    icon: Icons.description_outlined,
-                    title: child.title,
-                    onTap: () => _open(context, child),
-                  ),
-              ],
-              const Divider(),
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: index == 0
-                        ? null
-                        : () => _open(context, chapter.slices[index - 1]),
-                    icon: const Icon(Icons.chevron_left_rounded),
-                    label: Text(
-                      state.label('Previous section', 'पिछला सेक्शन'),
+                  Padding(
+                    padding: chapterTextInset,
+                    child: _BookRow(
+                      icon: Icons.description_outlined,
+                      title: child.title,
+                      onTap: () => _open(child),
                     ),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: index + 1 == chapter.slices.length
-                        ? null
-                        : () => _open(context, chapter.slices[index + 1]),
-                    icon: const Icon(Icons.chevron_right_rounded),
-                    iconAlignment: IconAlignment.end,
-                    label: Text(state.label('Next section', 'अगला सेक्शन')),
-                  ),
-                ],
+              ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 14, 8, 28),
+                child: Column(
+                  children: [
+                    const Divider(),
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      children: [
+                        if (index > 0)
+                          TextButton.icon(
+                            onPressed: () => _open(chapter.slices[index - 1]),
+                            icon: const Icon(
+                              Icons.arrow_back_rounded,
+                              size: 19,
+                            ),
+                            label: Text(t('Previous section', 'पिछला सेक्शन')),
+                          ),
+                        if (index + 1 < chapter.slices.length)
+                          TextButton.icon(
+                            onPressed: () => _open(chapter.slices[index + 1]),
+                            icon: const Icon(
+                              Icons.arrow_forward_rounded,
+                              size: 19,
+                            ),
+                            iconAlignment: IconAlignment.end,
+                            label: Text(t('Next section', 'अगला सेक्शन')),
+                          ),
+                      ],
+                    ),
+                    TextButton.icon(
+                      onPressed: () => Navigator.maybePop(context),
+                      icon: const Icon(Icons.close_rounded),
+                      label: Text(t('Close section', 'सेक्शन बंद करें')),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -552,72 +579,37 @@ class _BookArticle extends StatelessWidget {
       ),
     );
   }
-}
 
-class _BookParagraph extends StatelessWidget {
-  const _BookParagraph({required this.text});
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final child = switch (bookParagraphLabel(text)) {
-      (type: BookLabelType.note, :final label, :final body) => ContentCallout(
-        icon: Icons.info_outline_rounded,
-        label: label,
-        text: body,
-        textSize: readerBodySize,
-      ),
-      (type: BookLabelType.heading, :final label, :final body) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              label,
-              style: readerBodyText.copyWith(
-                fontSize: 17,
-                color: linkInk,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+  Widget _paragraph(String text) {
+    final parts = bookParagraphLabel(text);
+    if (parts == null) return Text(text, style: chapterTextStyle(_size));
+    final (:type, :label, :body) = parts;
+    if (type == BookLabelType.step) {
+      return body.isEmpty
+          ? Text(text, style: chapterTextStyle(_size))
+          : chapterPoint(label, body, _size);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        chapterSubheading(label, _size, major: type == BookLabelType.heading),
+        if (body.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.only(top: chapterTextInset.vertical),
+            child: Text(body, style: chapterTextStyle(_size)),
           ),
-          if (body.isNotEmpty) Text(body, style: readerBodyText),
-        ],
-      ),
-      (type: BookLabelType.step, :final label, :final body)
-          when body.isNotEmpty =>
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              constraints: const BoxConstraints(minWidth: 26),
-              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-              decoration: BoxDecoration(
-                color: statusPaper,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                label,
-                textAlign: TextAlign.center,
-                style: readerBodyText.copyWith(
-                  fontSize: 13,
-                  color: linkInk,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(child: Text(body, style: readerBodyText)),
-          ],
-        ),
-      _ => Text(text, style: readerBodyText),
-    };
-    return Padding(padding: const EdgeInsets.only(bottom: 10), child: child);
+      ],
+    );
   }
 }
 
 class _BookTable extends StatelessWidget {
-  const _BookTable({required this.state, required this.rows});
+  const _BookTable({
+    required this.state,
+    required this.rows,
+    required this.size,
+  });
+  final double size;
   final AppState state;
   final List<List<String>> rows;
 
@@ -625,27 +617,24 @@ class _BookTable extends StatelessWidget {
   Widget build(BuildContext context) {
     final columns = rows.fold(1, (count, row) => math.max(count, row.length));
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: chapterTextInset,
       child: ContentTable(
-        minimumWidth: columns * 116.0,
+        minimumWidth: columns * 96.0 * size / chapterBodySize,
         scrollHint: state.label(
           'Swipe to see more columns',
           'बाकी कॉलम देखने के लिए बाएँ स्वाइप करें',
         ),
         builder: (width) => Table(
           defaultColumnWidth: FixedColumnWidth(width / columns),
-          border: TableBorder.all(color: hairline),
+          border: TableBorder.all(color: hairline, width: 0.6),
           defaultVerticalAlignment: TableCellVerticalAlignment.middle,
           children: [
-            for (final (index, row) in rows.indexed)
+            for (final row in rows)
               TableRow(
-                decoration: BoxDecoration(
-                  color: index.isEven ? statusPaper : Colors.white,
-                ),
                 children: [
                   for (var column = 0; column < columns; column++)
                     Padding(
-                      padding: const EdgeInsets.all(9),
+                      padding: const EdgeInsets.all(8),
                       child: Text(
                         column < row.length
                             ? bookParagraphs(
@@ -654,7 +643,7 @@ class _BookTable extends StatelessWidget {
                               ).join('\n')
                             : '',
                         style: readerBodyText.copyWith(
-                          fontSize: 13.2,
+                          fontSize: 13.2 * size / chapterBodySize,
                           height: 1.42,
                         ),
                       ),

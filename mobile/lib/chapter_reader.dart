@@ -27,7 +27,7 @@ class _ManualChapterState extends State<_ManualChapter> {
   int _origin = 0;
   int _generation = 0;
   int _match = 0;
-  double _size = 16.5;
+  double _size = chapterBodySize;
   static final _point = RegExp(r'^([0-9]{1,3}[.)]|•)\s+(.+)$', dotAll: true);
 
   @override
@@ -126,66 +126,18 @@ class _ManualChapterState extends State<_ManualChapter> {
   }
 
   Widget _paragraph(dom.Element block) {
-    final style = readerBodyText.copyWith(fontSize: _size, height: 1.65);
     final value = block.text.trim();
     if (block.localName == 'h3' || block.localName == 'h4') {
-      final major = block.localName == 'h3';
-      return Semantics(
-        header: true,
-        child: Padding(
-          padding: EdgeInsets.only(top: major ? 12 : 5),
-          child: Text(
-            value,
-            style: style.copyWith(
-              fontWeight: FontWeight.w700,
-              color: major ? linkInk : ink,
-              fontSize: _size + (major ? 2 : 0.5),
-              height: 1.45,
-            ),
-          ),
-        ),
-      );
+      return chapterSubheading(value, _size, major: block.localName == 'h3');
     }
     if (block.localName == 'p' && block.children.isEmpty) {
       final point = _point.firstMatch(value);
-      if (point == null) return Text(value, style: style);
-      final body = point[2]!;
-      final split = number == 2 ? body.indexOf(' - ') : -1;
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 28),
-            child: Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: Text(
-                point[1]!,
-                style: style.copyWith(
-                  color: linkInk,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-          ),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                style: style,
-                children: [
-                  if (split > 0)
-                    TextSpan(
-                      text: body.substring(0, split),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        color: ink,
-                      ),
-                    ),
-                  TextSpan(text: split > 0 ? body.substring(split) : body),
-                ],
-              ),
-            ),
-          ),
-        ],
+      if (point == null) return Text(value, style: chapterTextStyle(_size));
+      return chapterPoint(
+        point[1]!,
+        point[2]!,
+        _size,
+        emphasizeTerm: number == 2,
       );
     }
     return _articleBody(context, state, block.outerHtml);
@@ -239,7 +191,7 @@ class _ManualChapterState extends State<_ManualChapter> {
     final t = state.label;
     if (index == 0) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(18, 20, 18, 10),
+        padding: chapterHeadingInset,
         child: ContentHeading(
           title: widget.parts.first.source,
           contextLabel: t('Chapter $number', 'अध्याय $number'),
@@ -256,7 +208,7 @@ class _ManualChapterState extends State<_ManualChapter> {
     return ColoredBox(
       color: highlight ? const Color(0xfffff4cf) : Colors.transparent,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 6, 18, 6),
+        padding: chapterTextInset,
         child: _paragraph(_blocks[index - 1]),
       ),
     );
@@ -277,23 +229,10 @@ class _ManualChapterState extends State<_ManualChapter> {
               tooltip: t('Jump to heading', 'शीर्षक पर जाएँ'),
               icon: const Icon(Icons.toc_rounded),
             ),
-          PopupMenuButton<double>(
-            tooltip: t('Text size', 'अक्षर का आकार'),
-            icon: const Icon(Icons.text_fields_rounded),
-            initialValue: _size,
-            onSelected: (v) => setState(() => _size = v),
-            itemBuilder: (_) => [
-              for (final (v, name) in [
-                (15.0, t('Small', 'छोटा')),
-                (16.5, t('Standard', 'सामान्य')),
-                (19.0, t('Large', 'बड़ा')),
-                (22.0, t('Extra large', 'बहुत बड़ा')),
-              ])
-                PopupMenuItem(
-                  value: v,
-                  child: Text(name, style: TextStyle(fontSize: v)),
-                ),
-            ],
+          chapterSizeMenu(
+            size: _size,
+            label: t,
+            onChanged: (value) => setState(() => _size = value),
           ),
         ],
       ),

@@ -20,6 +20,99 @@ const readerBodyText = TextStyle(
   letterSpacing: 0,
 );
 
+const chapterBodySize = 16.5;
+const chapterHeadingInset = EdgeInsets.fromLTRB(18, 20, 18, 10);
+const chapterTextInset = EdgeInsets.fromLTRB(18, 6, 18, 6);
+
+TextStyle chapterTextStyle(double size) =>
+    readerBodyText.copyWith(fontSize: size, height: 1.65);
+
+Widget chapterSubheading(String value, double size, {bool major = true}) {
+  final style = chapterTextStyle(size);
+  return Semantics(
+    header: true,
+    child: Padding(
+      padding: EdgeInsets.only(top: major ? 12 : 5),
+      child: Text(
+        value,
+        style: style.copyWith(
+          fontWeight: FontWeight.w700,
+          color: major ? linkInk : ink,
+          fontSize: size + (major ? 2 : 0.5),
+          height: 1.45,
+        ),
+      ),
+    ),
+  );
+}
+
+Widget chapterPoint(
+  String marker,
+  String body,
+  double size, {
+  bool emphasizeTerm = false,
+}) {
+  final style = chapterTextStyle(size);
+  final split = emphasizeTerm ? body.indexOf(' - ') : -1;
+  return Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 28),
+        child: Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: Text(
+            marker,
+            style: style.copyWith(color: linkInk, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ),
+      Expanded(
+        child: split <= 0
+            ? Text(body, style: style)
+            : Text.rich(
+                TextSpan(
+                  style: style,
+                  children: [
+                    TextSpan(
+                      text: body.substring(0, split),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: ink,
+                      ),
+                    ),
+                    TextSpan(text: body.substring(split)),
+                  ],
+                ),
+              ),
+      ),
+    ],
+  );
+}
+
+Widget chapterSizeMenu({
+  required double size,
+  required String Function(String, String) label,
+  required ValueChanged<double> onChanged,
+}) => PopupMenuButton<double>(
+  tooltip: label('Text size', 'अक्षर का आकार'),
+  icon: const Icon(Icons.text_fields_rounded),
+  initialValue: size,
+  onSelected: onChanged,
+  itemBuilder: (_) => [
+    for (final (v, name) in [
+      (15.0, label('Small', 'छोटा')),
+      (chapterBodySize, label('Standard', 'सामान्य')),
+      (19.0, label('Large', 'बड़ा')),
+      (22.0, label('Extra large', 'बहुत बड़ा')),
+    ])
+      PopupMenuItem(
+        value: v,
+        child: Text(name, style: TextStyle(fontSize: v)),
+      ),
+  ],
+);
+
 PreferredSizeWidget contentAppBar({
   required String title,
   List<Widget> actions = const [],

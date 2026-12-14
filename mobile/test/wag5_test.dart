@@ -1,3 +1,4 @@
+import 'package:blank_app_name/content_reader.dart';
 import 'package:blank_app_name/design.dart';
 import 'package:blank_app_name/reader.dart';
 import 'package:blank_app_name/state.dart';
@@ -78,45 +79,66 @@ void main() {
     expect(book.pages.last.printed, 40);
   });
 
-  testWidgets('Conventional opens WAG5 chapters, tables and original pages', (
-    tester,
-  ) async {
-    final state = AppState()..wag5 = sampleBook();
-    addTearDown(state.dispose);
-    await tester.binding.setSurfaceSize(const Size(340, 780));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: tsdTheme,
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(1.35)),
-          child: child!,
+  testWidgets(
+    'WAG5 uses the chapter layout across page breaks and scales text',
+    (tester) async {
+      final state = AppState()..wag5 = sampleBook();
+      addTearDown(state.dispose);
+      await tester.binding.setSurfaceSize(const Size(340, 780));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: tsdTheme,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: TextScaler.linear(1.35)),
+            child: child!,
+          ),
+          home: LibraryScreen(state: state),
         ),
-        home: LibraryScreen(state: state),
-      ),
-    );
+      );
 
-    await tester.ensureVisible(find.text('Conventional'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Conventional'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('WAG5 Book'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('3. विद्युत उपकरण'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('रोटरी स्विच'));
-    await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Conventional'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Conventional'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('WAG5 Book'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('3. विद्युत उपकरण'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('रोटरी स्विच'));
+      await tester.pumpAndSettle();
 
-    expect(find.text('स्विच की पोजीशन'), findsOneWidget);
-    expect(find.text('1.'), findsOneWidget);
-    expect(find.text('पहला बिंदु'), findsOneWidget);
-    expect(find.text('नोट :-'), findsOneWidget);
-    expect(find.text('संदर्भ देखें।'), findsOneWidget);
-    expect(find.text('PDF page 2 · Book page 40'), findsOneWidget);
-    expect(find.text('HMCS2'), findsOneWidget);
-    expect(find.text('TM 4,5,6'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+      expect(find.text('स्विच की पोजीशन'), findsOneWidget);
+      expect(find.text('1.'), findsOneWidget);
+      expect(find.text('पहला बिंदु'), findsOneWidget);
+      expect(find.text('नोट :-'), findsOneWidget);
+      expect(find.text('संदर्भ देखें।'), findsOneWidget);
+      expect(find.textContaining('PDF page'), findsNothing);
+      expect(find.text('Hindi source'), findsNothing);
+      TextStyle styleOf(String text) =>
+          tester.widget<Text>(find.text(text)).style!;
+      expect(styleOf('स्विच की पोजीशन'), chapterTextStyle(16.5));
+      expect(styleOf('पहला बिंदु'), chapterTextStyle(16.5));
+      expect(styleOf('1.').color, linkInk);
+      expect(tester.getTopLeft(find.text('1.')).dx, 18);
+      expect(
+        tester.getTopLeft(find.text('पहला बिंदु')).dx,
+        greaterThanOrEqualTo(46),
+      );
+      expect(find.text('HMCS2'), findsOneWidget);
+      expect(find.text('TM 4,5,6'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.byTooltip('Text size'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Extra large'));
+      await tester.pumpAndSettle();
+      expect(styleOf('पहला बिंदु'), chapterTextStyle(22));
+      expect(styleOf('संदर्भ देखें।'), chapterTextStyle(22));
+      expect(styleOf('HMCS2').fontSize, closeTo(17.6, 0.01));
+      expect(find.byType(SingleChildScrollView), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
