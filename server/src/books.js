@@ -1,3 +1,4 @@
+import { topicEntries, validTopicBook } from './book-topics.js';
 import express from 'express';
 import { z } from 'zod';
 import { requireSession } from './auth.js';
@@ -22,25 +23,28 @@ const illustratedBooks = new Map([
   ['three-phase-hindi-manual', { prefix: 'three-phase-hindi-manual-', source: 'Three Phase Hindi Manual · Central Railway', section: 'instructions' }],
 ]);
 const block = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('text'), page: pageNumber, text: z.string().min(1).max(60000) }),
+  z.object({ type: z.literal('text'), page: pageNumber, text: z.string().min(1).max(60000), role: z.enum(['heading','system','caption','message','lamp','effect','action']).optional() }),
   z.object({ type: z.literal('table'), page: pageNumber, rows: z.array(z.array(cell).min(1).max(40)).min(1).max(300) }),
   z.object({ type: z.literal('image'), page: pageNumber, mediaId: digest, alt: title }),
 ]);
 const slice = z.object({
   title,
   titleHi: title.optional(),
+  code: z.string().regex(/^F[0-9]{4}P[0-9]$/).optional(),
   keywords: z.string().trim().max(2500).optional(),
   page: pageNumber,
   depth: z.number().int().min(1).max(4),
   blocks: z.array(block).max(4000),
 });
-const document = z.object({
+export const document = z.object({
   title: z.string().trim().min(1).max(150),
   sourceName: z.string().trim().min(1).max(255),
+  format: z.literal('topics').optional(),
   sourceHash: digest,
   locale: z.enum(['en', 'hi']).optional(),
   pages: z.array(z.object({
     number: pageNumber,
+    sourceMediaId: digest.optional(),
     printed: pageNumber.nullable(),
     figureOnly: z.boolean(),
     needsReview: z.boolean(),
@@ -55,7 +59,7 @@ const document = z.object({
   })).min(1).max(500),
 });
 
-function validCoverage(book) {
+export function validCoverage(book) {
   if (!book.pages.every((page, index) => page.number === index + 1)) return false;
   const seen = new Set();
   for (const [index, chapter] of book.chapters.entries()) {
@@ -80,7 +84,9 @@ function validCoverage(book) {
 
 books.get('/', async (req, res) => {
   const [rows] = await pool.query(
-    `SELECT slug, title, source_name AS sourceName, page_count AS pageCount, updated_at AS updatedAt
+    `SELECT slug, title, source_name AS sourceName, page_count AS pageCount, updated_at AS updatedAt,
+       CASE WHEN JSON_UNQUOTE(JSON_EXTRACT(document,'$.format'))='topics'
+         THEN JSON_LENGTH(JSON_EXTRACT(document,'$.chapters[*].slices[*]')) END AS topicCount
      FROM book_slice_books ORDER BY title, slug`,
   );
   res.json({ books: rows });
@@ -151,13 +157,27 @@ books.put('/:slug', express.json({ limit: '8mb' }), async (req, res) => {
   const sections = book.chapters.flatMap((chapter) => chapter.slices);
   const images = [...new Set(sections.flatMap((section) =>
     section.blocks.filter((item) => item.type === 'image').map((item) => item.mediaId)))];
-  if (illustrated && (sections.length !== book.pages.length
+  const topics = book.format === 'topics';
+  if (topics && !validTopicBook(book, illustrated)) {
+    return res.status(400).json({error:'invalid_topic_book'});
+  }
+  if (topics) images.push(...new Set(book.pages.map(page=>page.sourceMediaId).filter(id=>!images.includes(id))));
+  if (illustrated && !topics && (sections.length !== book.pages.length
       || sections.some((section, i) => section.page !== i + 1 || !section.titleHi
         || section.blocks.length !== 1 || section.blocks[0].type !== 'image'
         || section.blocks[0].page !== section.page))) {
     return res.status(400).json({ error: 'invalid_location_pages' });
   }
+  const generated = !illustrated ? [] : topics ? topicEntries(book, illustrated) : illustratedEntries(book, illustrated);
   const saved = await writeCatalog(async (client) => {
+    if (illustrated?.section) {
+      const [[existing]] = await client.execute(
+        "SELECT source_hash, JSON_UNQUOTE(JSON_EXTRACT(document,'$.format')) AS kind FROM book_slice_books WHERE slug = ?",
+        [key.data]);
+      if (existing && ((!topics && existing.kind === 'topics') || (topics && existing.source_hash !== book.sourceHash))) {
+        return 'source_conflict';
+      }
+    }
     if (images.length) {
       const [[result]] = await client.query('SELECT COUNT(*) AS count FROM tsd_media WHERE id IN (?)', [images]);
       if (Number(result.count) !== images.length) return false;
@@ -172,11 +192,21 @@ books.put('/:slug', express.json({ limit: '8mb' }), async (req, res) => {
     );
     if (illustrated) {
       let changed = false;
-      for (const entry of illustratedEntries(book, illustrated)) changed = (await storeEntry(client, entry)) || changed;
+      if (illustrated.section) {
+        // Replace only unedited, generated index rows in this book. The archive,
+        // original media and other books are untouched. Writes share one transaction.
+        const [removed] = await client.query(
+          'DELETE FROM tsd_entries WHERE edited_at IS NULL AND article_key REGEXP ? AND id NOT IN (?)',
+          ['^'+illustrated.prefix+'([0-9]{3}|topic-[0-9]{2}-[0-9]{3})$',generated.map(e=>e.id)]
+        );
+        changed = removed.affectedRows > 0;
+      }
+      for (const entry of generated) changed = (await storeEntry(client, entry)) || changed;
       if (changed) await client.query('UPDATE tsd_catalog SET revision = revision + 1 WHERE id = 1');
     }
     return true;
   });
+  if (saved === 'source_conflict') return res.status(409).json({error: saved});
   if (!saved) return res.status(400).json({ error: 'book_images_missing' });
   return res.json({ slug: key.data, pages: book.pages.length, chapters: book.chapters.length });
 });

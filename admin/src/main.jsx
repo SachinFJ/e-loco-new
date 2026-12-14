@@ -27,7 +27,7 @@ import {
   Zap,
   TramFront,
 } from 'lucide-react';
-import locomotive from '../../mobile/assets/express.png';
+import locomotive from '../../mobile/assets/sunrise.png';
 import mark from '../../mobile/assets/mark.png';
 import { BookSlices } from './book-slices.jsx';
 import './style.css';

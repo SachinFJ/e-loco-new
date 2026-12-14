@@ -280,7 +280,7 @@ class RailHeader extends StatelessWidget {
         AspectRatio(
           aspectRatio: 2.5,
           child: Image.asset(
-            'assets/express.png',
+            'assets/sunrise.png',
             width: double.infinity,
             fit: BoxFit.cover,
             excludeFromSemantics: true,

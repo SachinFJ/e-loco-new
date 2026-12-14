@@ -1,0 +1,117 @@
+import { cleanContent, searchableText } from './content.js';
+
+const labels = {
+  message: ['Fault message', 'फ़ॉल्ट संदेश'],
+  lamp: ['Indications', 'संकेतक बत्तियाँ'],
+  effect: ['Effect', 'प्रभाव'],
+  action: ['Loco pilot action', 'लोको पायलट की कार्यवाही'],
+};
+
+const escape = (s) =>
+  s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+
+function render(block, locale, previous) {
+  if (block.type === 'image') return '<img src="media/' + block.mediaId + '" alt="' + escape(block.alt) + '">';
+  if (block.type === 'table') {
+    return (
+      '<table>' +
+      block.rows
+        .map((row) => '<tr>' + row.map((cell) => '<td>' + escape(cell) + '</td>').join('') + '</tr>')
+        .join('') +
+      '</table>'
+    );
+  }
+  const value = escape(block.text);
+  if (block.role === 'heading') return '<h3>' + value + '</h3>';
+  if (block.role === 'system') return '<blockquote>' + value + '</blockquote>';
+  if (block.role === 'caption') return '<p><i>' + value + '</i></p>';
+  const label = block.role !== previous?.role && labels[block.role]?.[locale === 'hi' ? 1 : 0];
+  const body = value
+    .split('\n')
+    .map((line) => '<p>' + line + '</p>')
+    .join('');
+  return (label ? '<h3>' + label + '</h3>' : '') + body;
+}
+
+export function validTopicBook(book, spec) {
+  if (!spec?.section || !book.pages.every((page) => page.sourceMediaId)) return false;
+  const expected = spec.section === 'quick' ? [59, 7, 1] : [299, 19, 0];
+  return (
+    book.pages.length === expected[0] &&
+    book.chapters.length === expected[1] &&
+    book.chapters.every(
+      (chapter, index) =>
+        chapter.number === expected[2] + index &&
+        chapter.titleHi &&
+        chapter.slices.every((s) => s.titleHi && s.blocks.length && s.blocks.some((b) => b.type !== 'image')),
+    )
+  );
+}
+
+export function topicEntries(book, spec) {
+  return book.chapters.flatMap((chapter) =>
+    chapter.slices.flatMap((topic, index) => {
+      const key =
+        spec.prefix +
+        'topic-' +
+        String(chapter.number).padStart(2, '0') +
+        '-' +
+        String(index + 1).padStart(3, '0');
+      const pages = [...new Set([topic.page, ...topic.blocks.map((b) => b.page)])];
+      return ['en', 'hi'].map((locale) => {
+        const hi = locale === 'hi';
+        const title = hi ? topic.titleHi : topic.title;
+        const chapterName = hi ? chapter.titleHi : chapter.title;
+        const fragments = topic.blocks.filter(
+          (b) => !(b.role === 'heading' && b.text.replace(/[ :-]+$/, '') === title),
+        );
+        const content = (fragments.length ? fragments : topic.blocks)
+          .map((b, i, blocks) => render(b, locale, blocks[i - 1]))
+          .join('');
+        const references = pages.map((n) => {
+          const page = book.pages[n - 1];
+          return (
+            '<a href="media/' +
+            page.sourceMediaId +
+            '">PDF ' +
+            n +
+            (page.printed ? ' · ' + (hi ? 'पृष्ठ ' : 'p. ') + page.printed : '') +
+            '</a>'
+          );
+        });
+        const html = cleanContent(
+          content +
+            '<hr><h4>' +
+            (hi ? 'मूल प्रति देखें' : 'View original') +
+            '</h4><p>' +
+            references.join('　') +
+            '</p>',
+        );
+        return {
+          id: key + '-' + locale + '.html',
+          articleKey: key,
+          locale,
+          family: 'three-phase',
+          section: spec.section,
+          title,
+          code: topic.code ?? '',
+          html,
+          source: chapterName,
+          sourceFile: book.sourceName,
+          directoryGroup: 'instructions',
+          directoryOrder: topic.page,
+          searchText: [
+            topic.title,
+            topic.titleHi,
+            chapter.title,
+            chapter.titleHi,
+            topic.keywords,
+            searchableText(html),
+          ]
+            .filter(Boolean)
+            .join(' '),
+        };
+      });
+    }),
+  );
+}

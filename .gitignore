@@ -9,3 +9,4 @@ data/*.sql.gz
 data/book-slices/
 mobile/build/
 *.apk
+__pycache__/

@@ -50,11 +50,20 @@ class TsdEntry {
   bool get inDirectory => directoryGroup.isNotEmpty;
   IllustratedBook? get illustratedBook =>
       IllustratedBook.fromArticleKey(articleKey);
+  String? get topicChapter =>
+      illustratedBook != null && articleKey.contains('-topic-')
+      ? articleKey.split('-').reversed.elementAt(1)
+      : null;
+  bool get isBookTopic => topicChapter != null;
+  String get readingTitle =>
+      isBookTopic && code.isNotEmpty && title.startsWith('$code · ')
+      ? title.substring(code.length + 3)
+      : title;
   Iterable<String> get imageIds =>
       _imageSource.allMatches(html).map((match) => match.group(1)!);
 }
 
-final _imageSource = RegExp(r'''src=["']media/([0-9a-f]{64})["']''');
+final _imageSource = RegExp(r'''(?:src|href)=["']media/([0-9a-f]{64})["']''');
 
 enum IllustratedBook {
   abb('abb-location-', 'ABB Equipment Locations', 'ABB उपकरण लोकेशन'),
@@ -126,6 +135,13 @@ enum TsdSearchScope {
       return false;
     }
     if (this == library) return true;
+    if (entry.isBookTopic &&
+        entry.code.isNotEmpty &&
+        (byNumber ||
+            this == threePhaseFaultMessage ||
+            this == directoryFault)) {
+      return true;
+    }
     if (entry.family != 'three-phase' || entry.inDirectory != inDirectory) {
       return false;
     }

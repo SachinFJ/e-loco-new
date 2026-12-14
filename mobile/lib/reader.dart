@@ -15,6 +15,8 @@ import 'tsd.dart';
 import 'wag5.dart';
 import 'wag5_reader.dart';
 
+part 'topic_reader.dart';
+
 IconData _sectionIcon(String section) => switch (section) {
   'quick' => Icons.handyman_outlined,
   'faults' => Icons.assignment_outlined,
@@ -780,9 +782,9 @@ class _IllustratedBookLink extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final count = state.entries
-        .where((e) => e.locale == state.locale && e.illustratedBook == book)
-        .length;
+    final items = _illustratedPages(state, book);
+    final count = items.length;
+    final topics = items.firstOrNull?.isBookTopic == true;
     final (icon, tone) = switch (book) {
       IllustratedBook.abb => (Icons.location_on_outlined, mint),
       IllustratedBook.underframe => (Icons.fact_check_outlined, coral),
@@ -796,6 +798,8 @@ class _IllustratedBookLink extends StatelessWidget {
         leading: _Cover(icon, tone),
         detail: count == 0
             ? null
+            : topics
+            ? state.label('$count topics · Illustrated', '$count विषय · सचित्र')
             : state.label('$count pages · Illustrated', '$count पेज · सचित्र'),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -814,7 +818,10 @@ List<TsdEntry> _illustratedPages(AppState state, IllustratedBook book) =>
               entry.illustratedBook == book && entry.locale == state.locale,
         )
         .toList()
-      ..sort((a, b) => a.directoryOrder.compareTo(b.directoryOrder));
+      ..sort((a, b) {
+        final page = a.directoryOrder.compareTo(b.directoryOrder);
+        return page != 0 ? page : a.articleKey.compareTo(b.articleKey);
+      });
 
 class _IllustratedBookScreen extends StatefulWidget {
   const _IllustratedBookScreen({required this.state, required this.book});
@@ -946,6 +953,7 @@ class _IllustratedBookScreenState extends State<_IllustratedBookScreen> {
   String? _indexedLocale;
   late List<TsdEntry> _pages;
   late TsdSearch _search;
+  int _downloadCount = 0;
   int? _downloadProgress;
   String? _downloadStatus;
   AppState get state => widget.state;
@@ -955,6 +963,7 @@ class _IllustratedBookScreenState extends State<_IllustratedBookScreen> {
     if (token == null) return;
     final ids = _pages.expand((page) => page.imageIds).toSet();
     setState(() {
+      _downloadCount = ids.length;
       _downloadProgress = 0;
       _downloadStatus = null;
     });
@@ -1008,6 +1017,18 @@ class _IllustratedBookScreenState extends State<_IllustratedBookScreen> {
         _search = TsdSearch(_pages);
       }
       final pages = _pages;
+      if (pages.any((e) => e.isBookTopic)) {
+        return _TopicLibrary(
+          state: state,
+          book: widget.book,
+          pages: pages.where((e) => e.isBookTopic).toList(),
+          search: _search,
+          progress: _downloadProgress,
+          total: _downloadCount,
+          status: _downloadStatus,
+          download: _downloadBook,
+        );
+      }
       final groups = switch (widget.book) {
         IllustratedBook.abb => _abbGroups,
         IllustratedBook.underframe => _underframeGroups,
@@ -1130,7 +1151,7 @@ class _IllustratedBookScreenState extends State<_IllustratedBookScreen> {
                                         ? null
                                         : Text(_downloadStatus!))
                                   : Text(
-                                      '$_downloadProgress / ${pages.length}',
+                                      '$_downloadProgress / $_downloadCount',
                                     ),
                               enabled: _downloadProgress == null,
                               onTap: _downloadBook,
@@ -1138,7 +1159,7 @@ class _IllustratedBookScreenState extends State<_IllustratedBookScreen> {
                           ),
                           if (_downloadProgress != null)
                             LinearProgressIndicator(
-                              value: _downloadProgress! / pages.length,
+                              value: _downloadProgress! / _downloadCount,
                             ),
                         ],
                         for (final (from, to, en, hi) in groups)
@@ -1187,7 +1208,10 @@ class _IllustratedPageNavigation extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final pages = _illustratedPages(state, book);
+    final pages = _illustratedPages(
+      state,
+      book,
+    ).where((p) => p.isBookTopic == entry.isBookTopic).toList();
     final index = pages.indexOf(entry);
     if (index < 0) return const SizedBox.shrink();
     void open(int index) => Navigator.of(context).pushReplacement(
@@ -1205,13 +1229,21 @@ class _IllustratedPageNavigation extends StatelessWidget {
           OutlinedButton.icon(
             onPressed: index > 0 ? () => open(index - 1) : null,
             icon: const Icon(Icons.chevron_left_rounded),
-            label: Text(state.label('Previous page', 'पिछला पेज')),
+            label: Text(
+              entry.isBookTopic
+                  ? state.label('Previous topic', 'पिछला विषय')
+                  : state.label('Previous page', 'पिछला पेज'),
+            ),
           ),
           FilledButton.icon(
             onPressed: index + 1 < pages.length ? () => open(index + 1) : null,
             icon: const Icon(Icons.chevron_right_rounded),
             iconAlignment: IconAlignment.end,
-            label: Text(state.label('Next page', 'अगला पेज')),
+            label: Text(
+              entry.isBookTopic
+                  ? state.label('Next topic', 'अगला विषय')
+                  : state.label('Next page', 'अगला पेज'),
+            ),
           ),
         ],
       ),
@@ -2264,13 +2296,15 @@ class ArticleScreen extends StatelessWidget {
             padding: readerInset,
             children: [
               ContentHeading(
-                title: entry.title,
-                contextLabel: familyName(entry.family, state.locale),
+                title: entry.readingTitle,
+                contextLabel: entry.isBookTopic
+                    ? entry.source
+                    : familyName(entry.family, state.locale),
                 badge: entry.code.isEmpty
                     ? null
                     : FaultCode(entry.code, stamp: true),
               ),
-              if (entry.source.trim().isNotEmpty) ...[
+              if (!entry.isBookTopic && entry.source.trim().isNotEmpty) ...[
                 const SizedBox(height: 14),
                 ContentCallout(
                   icon: Icons.book_outlined,

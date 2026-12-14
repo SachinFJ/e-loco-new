@@ -88,7 +88,7 @@ export function BookSlices({ t, run }) {
         )
       ) : (
         <section className="book-shelf" aria-labelledby="book-slice-heading">
-          <header className="page-title">
+          <header className="page-title shelf-banner">
             <div>
               <h1 id="book-slice-heading">{t('Book Slice', 'पुस्तक संग्रह')}</h1>
               {shelf && (
@@ -116,7 +116,9 @@ export function BookSlices({ t, run }) {
                   <span>
                     <strong>{item.title}</strong>
                     <small>
-                      {item.pageCount} {t('PDF pages', 'PDF पेज')}
+                      {item.topicCount
+                        ? item.topicCount + ' ' + t('topics', 'विषय')
+                        : item.pageCount + ' ' + t('PDF pages', 'PDF पेज')}
                     </small>
                   </span>
                   <ChevronRight size={20} className="book-tile-arrow" aria-hidden="true" />
@@ -133,6 +135,8 @@ export function BookSlices({ t, run }) {
 }
 
 function BookReader({ slug, book, t }) {
+  const topics = book.format === 'topics';
+  const count = book.chapters.reduce((sum, c) => sum + c.slices.length, 0);
   const article = useRef(null);
   const active = useRef(null);
   const first = book.chapters.find((chapter) => chapter.number > 0) ?? book.chapters[0];
@@ -164,6 +168,9 @@ function BookReader({ slug, book, t }) {
           slice.title,
           slice.titleHi,
           slice.keywords,
+          slice.code,
+          group.title,
+          group.titleHi,
           ...slice.blocks.flatMap((block) =>
             block.type === 'text' ? [block.text] : block.type === 'image' ? [block.alt] : block.rows.flat(),
           ),
@@ -203,13 +210,14 @@ function BookReader({ slug, book, t }) {
         : null;
 
   return (
-    <section className="book-reader">
+    <section className={topics ? 'book-reader topic-reader' : 'book-reader'}>
       <header className="book-header surface">
         <Cover slug={slug} />
         <div>
           <h1>{book.title}</h1>
           <p>
-            {chapterCount} {t('chapters', 'अध्याय')} · {book.pages.length} {t('PDF pages', 'PDF पेज')}
+            {chapterCount} {t('chapters', 'अध्याय')} ·{' '}
+            {topics ? count + ' ' + t('topics', 'विषय') : book.pages.length + ' ' + t('PDF pages', 'PDF पेज')}
           </p>
         </div>
         <span className="book-source">{book.sourceName}</span>
@@ -250,7 +258,7 @@ function BookReader({ slug, book, t }) {
                   onClick={() => select(group.number, index)}
                 >
                   <span>{sliceTitle(slice)}</span>
-                  <small>PDF {slice.page}</small>
+                  <small>{topics ? t('Ch. ', 'अ. ') + group.number : 'PDF ' + slice.page}</small>
                 </button>
               ))}
             </div>
@@ -282,7 +290,7 @@ function BookReader({ slug, book, t }) {
                     onClick={() => select(chapterNumber, index)}
                   >
                     <span>{sliceTitle(slice)}</span>
-                    <small>{printedPage(slice.page) ?? 'PDF ' + slice.page}</small>
+                    <small>{topics ? index + 1 : (printedPage(slice.page) ?? 'PDF ' + slice.page)}</small>
                   </button>
                 ))}
               </nav>
@@ -295,8 +303,16 @@ function BookReader({ slug, book, t }) {
               {chapter.number ? t('Chapter ', 'अध्याय ') + chapter.number + ' · ' : ''}
               {chapterTitle(chapter)}
             </span>
-            <h2>{sliceTitle(current)}</h2>
-            {pages.size > 1 && (
+            <h2>
+              {current.code && <span className="reader-code">{current.code}</span>}
+              {current.code ? sliceTitle(current).replace(current.code + ' · ', '') : sliceTitle(current)}
+            </h2>
+            {topics && (
+              <p>
+                {t('Topic', 'विषय')} {sliceIndex + 1} / {chapter.slices.length}
+              </p>
+            )}
+            {!topics && pages.size > 1 && (
               <p>
                 {t('PDF pages', 'PDF पेज')} {numberRange(ownPage.number, Math.max(...pages))}
               </p>
@@ -309,10 +325,16 @@ function BookReader({ slug, book, t }) {
             </p>
           )}
           {current.blocks.map((block, index) => {
+            if (
+              block.role === 'heading' &&
+              current.blocks.length > 1 &&
+              block.text.replace(/[ :-]+$/, '') === sliceTitle(current)
+            )
+              return null;
             const newPage = index === 0 || current.blocks[index - 1].page !== block.page;
             return (
               <React.Fragment key={index}>
-                {newPage && (
+                {!topics && newPage && (
                   <div className="book-page-label">
                     {t('PDF page', 'PDF पेज')} {block.page}
                     {printedPage(block.page) != null &&
@@ -320,7 +342,11 @@ function BookReader({ slug, book, t }) {
                   </div>
                 )}
                 {block.type === 'text' ? (
-                  <div className="book-text">{block.text}</div>
+                  <BookText
+                    block={block}
+                    t={t}
+                    continuation={index > 0 && current.blocks[index - 1].role === block.role}
+                  />
                 ) : block.type === 'image' ? (
                   <BookImage key={block.mediaId} block={block} t={t} />
                 ) : (
@@ -341,6 +367,7 @@ function BookReader({ slug, book, t }) {
               </React.Fragment>
             );
           })}
+          {topics && <SourcePages key={chapterNumber + '-' + sliceIndex} pages={pages} book={book} t={t} />}
           {children.length > 0 && (
             <div className="book-child-sections">
               <h3>{t('Subsections', 'उप-सेक्शन')}</h3>
@@ -384,6 +411,40 @@ function BookReader({ slug, book, t }) {
   );
 }
 
+function SourcePages({ pages, book, t }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="reader-original" onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        {t('View original', 'मूल प्रति देखें')} · PDF {numberRange(Math.min(...pages), Math.max(...pages))}
+      </summary>
+      {open &&
+        Array.from(pages, (n) => (
+          <BookImage key={n} block={{ mediaId: book.pages[n - 1].sourceMediaId, alt: 'PDF ' + n }} t={t} />
+        ))}
+    </details>
+  );
+}
+
+function BookText({ block, t, continuation }) {
+  const role = block.role;
+  if (role === 'heading') return <h3>{block.text}</h3>;
+  const label = {
+    message: t('Fault message', 'फ़ॉल्ट संदेश'),
+    lamp: t('Indications', 'संकेतक बत्तियाँ'),
+    effect: t('Effect', 'प्रभाव'),
+    action: t('Loco pilot action', 'लोको पायलट की कार्यवाही'),
+  }[role];
+  return (
+    <>
+      {label && !continuation && <h3>{label}</h3>}
+      <div className="book-text" data-role={role}>
+        {block.text}
+      </div>
+    </>
+  );
+}
+
 function BookImage({ block, t }) {
   const dialog = useRef(null);
   const [zoom, setZoom] = useState(1);
@@ -395,7 +456,7 @@ function BookImage({ block, t }) {
       <button
         className="book-image-preview"
         type="button"
-        disabled={failed}
+        disabled={!loaded || failed}
         onClick={() => {
           setZoom(1);
           dialog.current.showModal();

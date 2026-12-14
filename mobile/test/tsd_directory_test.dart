@@ -26,6 +26,26 @@ TsdEntry sample(
 );
 
 void main() {
+  test('Manual topics can be found by number from both fault searches', () {
+    final topic = sample(
+      'three-phase-hindi-manual-topic-17-002',
+      'F0102P1 · Example',
+      code: 'F0102P1',
+      group: 'instructions',
+    );
+    expect(topic.topicChapter, '17');
+    expect(topic.readingTitle, 'Example');
+    for (final scope in [
+      TsdSearchScope.directoryFaultNumber,
+      TsdSearchScope.threePhaseFaultNumber,
+    ]) {
+      expect(
+        TsdSearch([topic]).find('F0102 P1', 'en', scope: scope).single,
+        topic,
+      );
+    }
+  });
+
   final search = TsdSearch([
     sample('legacy-fault', 'VCB stuck', code: 'F0101 P1'),
     sample('directory-fault', 'VCB stuck', code: 'F0101 P1', group: 'faults'),
