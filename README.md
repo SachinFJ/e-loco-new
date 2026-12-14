@@ -57,6 +57,8 @@ Import private extraction manifests with an authenticated `PUT /api/admin/book-s
 
 ABB Data & Equipment Locations is available in Book Slice and in the Android Three Phase equipment and directory Locations screens. Upload each original-page JPEG with `PUT /api/admin/book-slices/media/<sha256>` and `Content-Type: image/jpeg`, then publish the manifest at `PUT /api/admin/book-slices/abb-locations`. The server checks all 55 page references, publishes the book and bilingual search entries together, and stores the images in the existing MySQL media table. Deployments do not run this import. Include `book_slice_books` and `tsd_media` in database backups.
 
+Underframe Checking of Electric Locos uses the same workflow. Publish its manifest at `PUT /api/admin/book-slices/underframe-checking`. Its 64 original pages include a separate WAP-4 and WAG-7 reference chapter.
+
 ## Catalog coverage
 
 The reference is *Indian Railways e-Locos TSD v1.1*. Import normalizes headings, lists, tables, and diagram links while preserving technical wording, values, and step order. Browse, search, and article views use the selected language. The source contains the Three Phase, Conventional, and EMU/MEMU library, with WAG-9 within Three Phase. A dedicated WAG-12 catalog needs its own source. For operating procedures, use the applicable official TSD.

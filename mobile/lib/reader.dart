@@ -428,7 +428,8 @@ class _DirectoryDocuments extends StatelessWidget {
           state.entries
               .where(
                 (entry) =>
-                    entry.directoryGroup == group && !entry.isAbbLocation,
+                    entry.directoryGroup == group &&
+                    entry.illustratedBook == null,
               )
               .toList()
             ..sort((left, right) {
@@ -448,7 +449,9 @@ class _DirectoryDocuments extends StatelessWidget {
         body: SafeArea(
           child: Column(
             children: [
-              if (group == 'locations') _AbbLocationsLink(state: state),
+              if (group == 'locations')
+                for (final book in IllustratedBook.values)
+                  _IllustratedBookLink(state: state, book: book),
               Expanded(
                 child: entries.isEmpty
                     ? Center(
@@ -498,43 +501,50 @@ class _DirectoryHeading extends StatelessWidget {
   );
 }
 
-class _AbbLocationsLink extends StatelessWidget {
-  const _AbbLocationsLink({required this.state});
+class _IllustratedBookLink extends StatelessWidget {
+  const _IllustratedBookLink({required this.state, required this.book});
   final AppState state;
+  final IllustratedBook book;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
     child: _NavigationTile(
-      label: state.label('ABB Equipment Locations', 'ABB उपकरण लोकेशन'),
-      icon: Icons.location_on_outlined,
+      label: book.title(state.locale),
+      icon: book == IllustratedBook.abb
+          ? Icons.location_on_outlined
+          : Icons.fact_check_outlined,
       compact: true,
       primary: true,
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => _AbbLocationsScreen(state: state),
+          builder: (_) => _IllustratedBookScreen(state: state, book: book),
         ),
       ),
     ),
   );
 }
 
-List<TsdEntry> _abbPages(AppState state) =>
+List<TsdEntry> _illustratedPages(AppState state, IllustratedBook book) =>
     state.entries
-        .where((entry) => entry.isAbbLocation && entry.locale == state.locale)
+        .where(
+          (entry) =>
+              entry.illustratedBook == book && entry.locale == state.locale,
+        )
         .toList()
       ..sort((a, b) => a.directoryOrder.compareTo(b.directoryOrder));
 
-class _AbbLocationsScreen extends StatefulWidget {
-  const _AbbLocationsScreen({required this.state});
+class _IllustratedBookScreen extends StatefulWidget {
+  const _IllustratedBookScreen({required this.state, required this.book});
   final AppState state;
+  final IllustratedBook book;
 
   @override
-  State<_AbbLocationsScreen> createState() => _AbbLocationsScreenState();
+  State<_IllustratedBookScreen> createState() => _IllustratedBookScreenState();
 }
 
-class _AbbLocationsScreenState extends State<_AbbLocationsScreen> {
-  static const groups = [
+class _IllustratedBookScreenState extends State<_IllustratedBookScreen> {
+  static const _abbGroups = [
     (1, 9, 'Locomotive data', 'लोकोमोटिव डेटा'),
     (10, 13, 'Machine-room layouts', 'मशीन रूम लेआउट'),
     (14, 21, 'Cab and driver’s controls', 'कैब और ड्राइवर के नियंत्रण'),
@@ -548,6 +558,43 @@ class _AbbLocationsScreenState extends State<_AbbLocationsScreen> {
     (47, 49, 'E-70 brake panel', 'E-70 ब्रेक पैनल'),
     (50, 54, 'Underframe and bogies', 'अंडरफ्रेम और बोगी'),
     (55, 55, 'Credits', 'आभार'),
+  ];
+  static const _underframeGroups = [
+    (
+      1,
+      4,
+      'Circular and inspection checklists',
+      'परिपत्र और निरीक्षण चेकलिस्ट',
+    ),
+    (5, 8, 'Bogie layouts and earth shunts', 'बोगी लेआउट और अर्थ शंट'),
+    (9, 16, 'Couplers, guards and sanding gear', 'कपलर, गार्ड और सैंडर'),
+    (
+      17,
+      23,
+      'Brake rigging, cylinders and hoses',
+      'ब्रेक गियरिंग, सिलिंडर और होज़',
+    ),
+    (
+      24,
+      27,
+      'Battery box, compressor and transformer',
+      'बैटरी बॉक्स, कंप्रेसर और ट्रांसफॉर्मर',
+    ),
+    (
+      28,
+      37,
+      'Traction links and axle guide rods',
+      'ट्रैक्शन लिंक और एक्सल गाइड रॉड',
+    ),
+    (38, 42, 'Hurth coupling and motor supports', 'हर्थ कपलिंग और मोटर सपोर्ट'),
+    (43, 49, 'Gear case and mounting', 'गियर केस और माउंटिंग'),
+    (50, 57, 'Suspension springs and dampers', 'सस्पेंशन स्प्रिंग और डैम्पर'),
+    (
+      58,
+      64,
+      'WAP-4 and WAG-7 conventional references',
+      'WAP-4 और WAG-7 कन्वेंशनल संदर्भ',
+    ),
   ];
 
   String query = '';
@@ -569,15 +616,16 @@ class _AbbLocationsScreenState extends State<_AbbLocationsScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: state,
     builder: (context, _) {
-      final pages = _abbPages(state);
+      final pages = _illustratedPages(state, widget.book);
+      final groups = widget.book == IllustratedBook.abb
+          ? _abbGroups
+          : _underframeGroups;
       final results = query.isEmpty
           ? null
           : TsdSearch(pages).find(query, state.locale);
       return Scaffold(
         appBar: handbookAppBar(
-          title: Text(
-            state.label('ABB Equipment Locations', 'ABB उपकरण लोकेशन'),
-          ),
+          title: Text(widget.book.title(state.locale)),
           actions: [
             LanguageSwitch(state: state, dark: true),
             const SizedBox(width: 8),
@@ -640,7 +688,7 @@ class _AbbLocationsScreenState extends State<_AbbLocationsScreen> {
                           ExpansionTile(
                             key: PageStorageKey(from),
                             title: Text(state.label(en, hi)),
-                            initiallyExpanded: from == 10,
+                            initiallyExpanded: from == groups[1].$1,
                             children: [
                               for (final entry in pages.where(
                                 (entry) =>
@@ -663,14 +711,19 @@ class _AbbLocationsScreenState extends State<_AbbLocationsScreen> {
   );
 }
 
-class _AbbPageNavigation extends StatelessWidget {
-  const _AbbPageNavigation({required this.state, required this.entry});
+class _IllustratedPageNavigation extends StatelessWidget {
+  const _IllustratedPageNavigation({
+    required this.state,
+    required this.entry,
+    required this.book,
+  });
   final AppState state;
   final TsdEntry entry;
+  final IllustratedBook book;
 
   @override
   Widget build(BuildContext context) {
-    final pages = _abbPages(state);
+    final pages = _illustratedPages(state, book);
     final index = pages.indexOf(entry);
     if (index < 0) return const SizedBox.shrink();
     void open(int index) => Navigator.of(context).pushReplacement(
@@ -1166,7 +1219,8 @@ class _SectionScreen extends StatelessWidget {
           child: Column(
             children: [
               if (family == 'three-phase' && section == 'equipment')
-                _AbbLocationsLink(state: state),
+                for (final book in IllustratedBook.values)
+                  _IllustratedBookLink(state: state, book: book),
               Expanded(
                 child: entries.isEmpty
                     ? Center(
@@ -1670,7 +1724,7 @@ class ArticleScreen extends StatelessWidget {
             (entry) =>
                 entry.articleKey == selected.articleKey &&
                 entry.locale ==
-                    (selected.inDirectory && !selected.isAbbLocation
+                    (selected.inDirectory && selected.illustratedBook == null
                         ? selected.locale
                         : state.locale),
           )
@@ -1694,14 +1748,15 @@ class ArticleScreen extends StatelessWidget {
           ),
         );
       }
+      final book = entry.illustratedBook;
       return Scaffold(
         backgroundColor: Colors.white,
         appBar: contentAppBar(
-          title: entry.isAbbLocation
-              ? state.label('ABB Equipment Locations', 'ABB उपकरण लोकेशन')
-              : state.label('TSD Article', 'TSD लेख'),
+          title:
+              book?.title(state.locale) ??
+              state.label('TSD Article', 'TSD लेख'),
           actions: [
-            if (!entry.inDirectory || entry.isAbbLocation) ...[
+            if (!entry.inDirectory || book != null) ...[
               LanguageSwitch(state: state),
               const SizedBox(width: 12),
             ],
@@ -1765,8 +1820,12 @@ class ArticleScreen extends StatelessWidget {
                   },
                 ),
               ),
-              if (entry.isAbbLocation)
-                _AbbPageNavigation(state: state, entry: entry),
+              if (book != null)
+                _IllustratedPageNavigation(
+                  state: state,
+                  entry: entry,
+                  book: book,
+                ),
             ],
           ),
         ),

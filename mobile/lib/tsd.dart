@@ -48,7 +48,23 @@ class TsdEntry {
   final int directoryOrder;
   final DirectoryQuizQuestion? quiz;
   bool get inDirectory => directoryGroup.isNotEmpty;
-  bool get isAbbLocation => articleKey.startsWith('abb-location-');
+  IllustratedBook? get illustratedBook => IllustratedBook.values
+      .where((book) => articleKey.startsWith(book.articlePrefix))
+      .firstOrNull;
+}
+
+enum IllustratedBook {
+  abb('abb-location-', 'ABB Equipment Locations', 'ABB उपकरण लोकेशन'),
+  underframe(
+    'underframe-checking-',
+    'Underframe Checking',
+    'अंडरफ्रेम की जाँच',
+  );
+
+  const IllustratedBook(this.articlePrefix, this.en, this.hi);
+  final String articlePrefix, en, hi;
+
+  String title(String locale) => localized(locale, en, hi);
 }
 
 class DirectoryQuizQuestion {
@@ -85,7 +101,8 @@ enum TsdSearchScope {
   bool get inDirectory => index >= directory.index;
 
   bool includes(TsdEntry entry, String locale) {
-    if (entry.locale != (inDirectory && !entry.isAbbLocation ? 'en' : locale)) {
+    if (entry.locale !=
+        (inDirectory && entry.illustratedBook == null ? 'en' : locale)) {
       return false;
     }
     if (this == library) return true;

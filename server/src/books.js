@@ -15,7 +15,10 @@ const pageNumber = z.number().int().min(1).max(5000);
 const title = z.string().trim().min(1).max(350);
 const cell = z.string().max(12000);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
-const abbBook = 'abb-locations';
+const illustratedBooks = new Map([
+  ['abb-locations', { prefix: 'abb-location-', source: 'ABB Data & Equipment Locations · ZRTI Bhusawal' }],
+  ['underframe-checking', { prefix: 'underframe-checking-', source: 'Underframe Checking of Electric Locos' }],
+]);
 const block = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), page: pageNumber, text: z.string().min(1).max(60000) }),
   z.object({ type: z.literal('table'), page: pageNumber, rows: z.array(z.array(cell).min(1).max(40)).min(1).max(300) }),
@@ -107,9 +110,9 @@ function plainHtml(text) {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
 
-function abbEntries(book) {
+function illustratedEntries(book, { prefix, source }) {
   return book.chapters.flatMap((chapter) => chapter.slices.flatMap((section) => {
-    const articleKey = 'abb-location-' + String(section.page).padStart(3, '0');
+    const articleKey = prefix + String(section.page).padStart(3, '0');
     const image = section.blocks.find((item) => item.type === 'image');
     return ['en', 'hi'].map((locale) => {
       const hi = locale === 'hi';
@@ -122,7 +125,7 @@ function abbEntries(book) {
         articleKey, locale, family: 'three-phase', section: 'equipment', title, code: '',
         html,
         searchText: [section.title, section.titleHi, chapter.title, section.keywords, searchableText(html)].filter(Boolean).join(' '),
-        source: 'ABB Data & Equipment Locations · ZRTI Bhusawal',
+        source,
         sourceFile: book.sourceName,
         directoryGroup: 'locations',
         directoryOrder: section.page,
@@ -138,10 +141,11 @@ books.put('/:slug', express.json({ limit: '8mb' }), async (req, res) => {
     return res.status(400).json({ error: 'invalid_book_slice' });
   }
   const book = input.data;
+  const illustrated = illustratedBooks.get(key.data);
   const sections = book.chapters.flatMap((chapter) => chapter.slices);
   const images = [...new Set(sections.flatMap((section) =>
     section.blocks.filter((item) => item.type === 'image').map((item) => item.mediaId)))];
-  if (key.data === abbBook && (sections.length !== book.pages.length
+  if (illustrated && (sections.length !== book.pages.length
       || sections.some((section, i) => section.page !== i + 1 || !section.titleHi
         || section.blocks.length !== 1 || section.blocks[0].type !== 'image'
         || section.blocks[0].page !== section.page))) {
@@ -160,9 +164,9 @@ books.put('/:slug', express.json({ limit: '8mb' }), async (req, res) => {
          document = VALUES(document), updated_at = UTC_TIMESTAMP(3)`,
       [key.data, book.title, book.sourceName, book.sourceHash, book.pages.length, JSON.stringify(book)],
     );
-    if (key.data === abbBook) {
+    if (illustrated) {
       let changed = false;
-      for (const entry of abbEntries(book)) changed = (await storeEntry(client, entry)) || changed;
+      for (const entry of illustratedEntries(book, illustrated)) changed = (await storeEntry(client, entry)) || changed;
       if (changed) await client.query('UPDATE tsd_catalog SET revision = revision + 1 WHERE id = 1');
     }
     return true;
