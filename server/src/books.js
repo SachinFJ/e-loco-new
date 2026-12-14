@@ -1,6 +1,8 @@
 import express from 'express';
 import { z } from 'zod';
 import { requireSession } from './auth.js';
+import { storeEntry, storeMedia, writeCatalog } from './catalog-writes.js';
+import { cleanContent, mediaId, searchableText } from './content.js';
 import { pool } from './db.js';
 
 export const books = express.Router();
@@ -12,12 +14,17 @@ const slug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/);
 const pageNumber = z.number().int().min(1).max(5000);
 const title = z.string().trim().min(1).max(350);
 const cell = z.string().max(12000);
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const abbBook = 'abb-locations';
 const block = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), page: pageNumber, text: z.string().min(1).max(60000) }),
   z.object({ type: z.literal('table'), page: pageNumber, rows: z.array(z.array(cell).min(1).max(40)).min(1).max(300) }),
+  z.object({ type: z.literal('image'), page: pageNumber, mediaId: digest, alt: title }),
 ]);
 const slice = z.object({
   title,
+  titleHi: title.optional(),
+  keywords: z.string().trim().max(2500).optional(),
   page: pageNumber,
   depth: z.number().int().min(1).max(4),
   blocks: z.array(block).max(4000),
@@ -25,7 +32,8 @@ const slice = z.object({
 const document = z.object({
   title: z.string().trim().min(1).max(150),
   sourceName: z.string().trim().min(1).max(255),
-  sourceHash: z.string().regex(/^[a-f0-9]{64}$/),
+  sourceHash: digest,
+  locale: z.enum(['en', 'hi']).optional(),
   pages: z.array(z.object({
     number: pageNumber,
     printed: pageNumber.nullable(),
@@ -83,6 +91,46 @@ books.get('/:slug', (req, res) => {
   return sendBook(req.params.slug, res);
 });
 
+// Images are immutable and survive application releases in the existing media table.
+books.put('/media/:id', express.raw({ type: 'image/jpeg', limit: '1800kb' }), async (req, res) => {
+  const media = req.body;
+  if (!digest.safeParse(req.params.id).success || !Buffer.isBuffer(media)
+      || media.length < 4 || media[0] !== 0xff || media[1] !== 0xd8
+      || media.at(-2) !== 0xff || media.at(-1) !== 0xd9 || mediaId(media) !== req.params.id) {
+    return res.status(400).json({ error: 'invalid_book_image' });
+  }
+  await storeMedia(pool, req.params.id, { type: 'image/jpeg', bytes: media });
+  return res.sendStatus(204);
+});
+
+function plainHtml(text) {
+  return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+}
+
+function abbEntries(book) {
+  return book.chapters.flatMap((chapter) => chapter.slices.flatMap((section) => {
+    const articleKey = 'abb-location-' + String(section.page).padStart(3, '0');
+    const image = section.blocks.find((item) => item.type === 'image');
+    return ['en', 'hi'].map((locale) => {
+      const hi = locale === 'hi';
+      const title = hi ? section.titleHi : section.title;
+      const pdfPage = hi ? 'मूल PDF पेज ' : 'Original PDF page ';
+      const html = cleanContent('<p>' + pdfPage + section.page + '</p>'
+        + '<img src="media/' + image.mediaId + '" alt="' + plainHtml(title) + '">');
+      return {
+        id: articleKey + '-' + locale + '.html',
+        articleKey, locale, family: 'three-phase', section: 'equipment', title, code: '',
+        html,
+        searchText: [section.title, section.titleHi, chapter.title, section.keywords, searchableText(html)].filter(Boolean).join(' '),
+        source: 'ABB Data & Equipment Locations · ZRTI Bhusawal',
+        sourceFile: book.sourceName,
+        directoryGroup: 'locations',
+        directoryOrder: section.page,
+      };
+    });
+  }));
+}
+
 books.put('/:slug', express.json({ limit: '8mb' }), async (req, res) => {
   const key = slug.safeParse(req.params.slug);
   const input = document.safeParse(req.body);
@@ -90,13 +138,35 @@ books.put('/:slug', express.json({ limit: '8mb' }), async (req, res) => {
     return res.status(400).json({ error: 'invalid_book_slice' });
   }
   const book = input.data;
-  await pool.execute(
-    `INSERT INTO book_slice_books (slug, title, source_name, source_hash, page_count, document)
-     VALUES (?, ?, ?, ?, ?, ?)
-     ON DUPLICATE KEY UPDATE title = VALUES(title), source_name = VALUES(source_name),
-       source_hash = VALUES(source_hash), page_count = VALUES(page_count),
-       document = VALUES(document), updated_at = UTC_TIMESTAMP(3)`,
-    [key.data, book.title, book.sourceName, book.sourceHash, book.pages.length, JSON.stringify(book)],
-  );
+  const sections = book.chapters.flatMap((chapter) => chapter.slices);
+  const images = [...new Set(sections.flatMap((section) =>
+    section.blocks.filter((item) => item.type === 'image').map((item) => item.mediaId)))];
+  if (key.data === abbBook && (sections.length !== book.pages.length
+      || sections.some((section, i) => section.page !== i + 1 || !section.titleHi
+        || section.blocks.length !== 1 || section.blocks[0].type !== 'image'
+        || section.blocks[0].page !== section.page))) {
+    return res.status(400).json({ error: 'invalid_location_pages' });
+  }
+  const saved = await writeCatalog(async (client) => {
+    if (images.length) {
+      const [[result]] = await client.query('SELECT COUNT(*) AS count FROM tsd_media WHERE id IN (?)', [images]);
+      if (Number(result.count) !== images.length) return false;
+    }
+    await client.execute(
+      `INSERT INTO book_slice_books (slug, title, source_name, source_hash, page_count, document)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE title = VALUES(title), source_name = VALUES(source_name),
+         source_hash = VALUES(source_hash), page_count = VALUES(page_count),
+         document = VALUES(document), updated_at = UTC_TIMESTAMP(3)`,
+      [key.data, book.title, book.sourceName, book.sourceHash, book.pages.length, JSON.stringify(book)],
+    );
+    if (key.data === abbBook) {
+      let changed = false;
+      for (const entry of abbEntries(book)) changed = (await storeEntry(client, entry)) || changed;
+      if (changed) await client.query('UPDATE tsd_catalog SET revision = revision + 1 WHERE id = 1');
+    }
+    return true;
+  });
+  if (!saved) return res.status(400).json({ error: 'book_images_missing' });
   return res.json({ slug: key.data, pages: book.pages.length, chapters: book.chapters.length });
 });

@@ -424,7 +424,12 @@ class _DirectoryDocuments extends StatelessWidget {
     listenable: state,
     builder: (context, child) {
       final entries =
-          state.entries.where((entry) => entry.directoryGroup == group).toList()
+          state.entries
+              .where(
+                (entry) =>
+                    entry.directoryGroup == group && !entry.isAbbLocation,
+              )
+              .toList()
             ..sort((left, right) {
               final byOrder = left.directoryOrder.compareTo(
                 right.directoryOrder,
@@ -440,28 +445,37 @@ class _DirectoryDocuments extends StatelessWidget {
           ],
         ),
         body: SafeArea(
-          child: entries.isEmpty
-              ? Center(
-                  child: Text(
-                    state.label(
-                      'Download the directory to see this section.',
-                      'यह सेक्शन देखने के लिए निर्देशिका डाउनलोड करें।',
-                    ),
-                  ),
-                )
-              : _EntryList(
-                  state: state,
-                  entries: entries,
-                  showTestGroups: group == 'tests',
-                  heading: group == 'other-faults' ? null : state.label(en, hi),
-                  icon: switch (group) {
-                    'circuits' => Icons.account_tree_outlined,
-                    'locations' => Icons.location_on_outlined,
-                    'tests' => Icons.fact_check_outlined,
-                    _ => Icons.menu_book_outlined,
-                  },
-                  highlightFirst: group != 'tests',
-                ),
+          child: Column(
+            children: [
+              if (group == 'locations') _AbbLocationsLink(state: state),
+              Expanded(
+                child: entries.isEmpty
+                    ? Center(
+                        child: Text(
+                          state.label(
+                            'Download the directory to see this section.',
+                            'यह सेक्शन देखने के लिए निर्देशिका डाउनलोड करें।',
+                          ),
+                        ),
+                      )
+                    : _EntryList(
+                        state: state,
+                        entries: entries,
+                        showTestGroups: group == 'tests',
+                        heading: group == 'other-faults'
+                            ? null
+                            : state.label(en, hi),
+                        icon: switch (group) {
+                          'circuits' => Icons.account_tree_outlined,
+                          'locations' => Icons.location_on_outlined,
+                          'tests' => Icons.fact_check_outlined,
+                          _ => Icons.menu_book_outlined,
+                        },
+                        highlightFirst: group != 'tests',
+                      ),
+              ),
+            ],
+          ),
         ),
       );
     },
@@ -481,6 +495,209 @@ class _DirectoryHeading extends StatelessWidget {
       height: 1.2,
     ),
   );
+}
+
+class _AbbLocationsLink extends StatelessWidget {
+  const _AbbLocationsLink({required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+    child: _NavigationTile(
+      label: state.label('ABB Equipment Locations', 'ABB उपकरण लोकेशन'),
+      icon: Icons.location_on_outlined,
+      compact: true,
+      primary: true,
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => _AbbLocationsScreen(state: state),
+        ),
+      ),
+    ),
+  );
+}
+
+List<TsdEntry> _abbPages(AppState state) =>
+    state.entries
+        .where((entry) => entry.isAbbLocation && entry.locale == state.locale)
+        .toList()
+      ..sort((a, b) => a.directoryOrder.compareTo(b.directoryOrder));
+
+class _AbbLocationsScreen extends StatefulWidget {
+  const _AbbLocationsScreen({required this.state});
+  final AppState state;
+
+  @override
+  State<_AbbLocationsScreen> createState() => _AbbLocationsScreenState();
+}
+
+class _AbbLocationsScreenState extends State<_AbbLocationsScreen> {
+  static const groups = [
+    (1, 9, 'Locomotive data', 'लोकोमोटिव डेटा'),
+    (10, 13, 'Machine-room layouts', 'मशीन रूम लेआउट'),
+    (14, 21, 'Cab and driver’s controls', 'कैब और ड्राइवर के नियंत्रण'),
+    (
+      22,
+      33,
+      'Pumps, blowers and pressure switches',
+      'पंप, ब्लोअर और प्रेशर स्विच',
+    ),
+    (34, 46, 'HB and SB cubicles', 'HB और SB पैनल'),
+    (47, 49, 'E-70 brake panel', 'E-70 ब्रेक पैनल'),
+    (50, 54, 'Underframe and bogies', 'अंडरफ्रेम और बोगी'),
+    (55, 55, 'Credits', 'आभार'),
+  ];
+
+  String query = '';
+  AppState get state => widget.state;
+
+  Widget _page(TsdEntry entry) => ListTile(
+    title: Text(entry.title),
+    subtitle: Text(
+      state.label(
+        'PDF page ${entry.directoryOrder}',
+        'PDF पेज ${entry.directoryOrder}',
+      ),
+    ),
+    trailing: const Icon(Icons.chevron_right_rounded),
+    onTap: () => _openArticle(context, state, entry),
+  );
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: state,
+    builder: (context, _) {
+      final pages = _abbPages(state);
+      final results = query.isEmpty
+          ? null
+          : TsdSearch(pages).find(query, state.locale);
+      return Scaffold(
+        appBar: handbookAppBar(
+          title: Text(
+            state.label('ABB Equipment Locations', 'ABB उपकरण लोकेशन'),
+          ),
+          actions: [
+            LanguageSwitch(state: state, dark: true),
+            const SizedBox(width: 8),
+          ],
+        ),
+        body: ReaderBody(
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                child: TextField(
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    hintText: state.label(
+                      'Search parts or codes',
+                      'पार्ट या कोड खोजें',
+                    ),
+                  ),
+                  autocorrect: false,
+                  onChanged: (value) => setState(() => query = value.trim()),
+                ),
+              ),
+              Expanded(
+                child: RefreshIndicator(
+                  onRefresh: state.refresh,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    children: [
+                      if (pages.isEmpty)
+                        _CacheStatus(state: state)
+                      else if (results != null)
+                        if (results.isEmpty)
+                          ListTile(
+                            title: Text(
+                              state.label(
+                                'No matching equipment',
+                                'मिलता उपकरण नहीं मिला',
+                              ),
+                            ),
+                          )
+                        else
+                          for (final entry in results) _page(entry)
+                      else ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: Text(
+                            state.label(
+                              '${pages.length} PDF pages · Original diagrams',
+                              '${pages.length} PDF पेज · मूल चित्र',
+                            ),
+                          ),
+                        ),
+                        for (final (from, to, en, hi) in groups)
+                          ExpansionTile(
+                            key: PageStorageKey(from),
+                            title: Text(state.label(en, hi)),
+                            initiallyExpanded: from == 10,
+                            children: [
+                              for (final entry in pages.where(
+                                (entry) =>
+                                    entry.directoryOrder >= from &&
+                                    entry.directoryOrder <= to,
+                              ))
+                                _page(entry),
+                            ],
+                          ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _AbbPageNavigation extends StatelessWidget {
+  const _AbbPageNavigation({required this.state, required this.entry});
+  final AppState state;
+  final TsdEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final pages = _abbPages(state);
+    final index = pages.indexOf(entry);
+    if (index < 0) return const SizedBox.shrink();
+    void open(int index) => Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => ArticleScreen(state: state, selected: pages[index]),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          OutlinedButton.icon(
+            onPressed: index > 0 ? () => open(index - 1) : null,
+            icon: const Icon(Icons.chevron_left_rounded),
+            label: Text(state.label('Previous page', 'पिछला पेज')),
+          ),
+          OutlinedButton.icon(
+            onPressed: index + 1 < pages.length ? () => open(index + 1) : null,
+            icon: const Icon(Icons.chevron_right_rounded),
+            iconAlignment: IconAlignment.end,
+            label: Text(state.label('Next page', 'अगला पेज')),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _SectionBanner extends StatelessWidget {
@@ -945,16 +1162,24 @@ class _SectionScreen extends StatelessWidget {
           ],
         ),
         body: SafeArea(
-          child: entries.isEmpty
-              ? Center(
-                  child: Text(
-                    state.label(
-                      'No topics in English.',
-                      'हिंदी में कोई विषय उपलब्ध नहीं है।',
-                    ),
-                  ),
-                )
-              : _EntryList(state: state, entries: entries),
+          child: Column(
+            children: [
+              if (family == 'three-phase' && section == 'equipment')
+                _AbbLocationsLink(state: state),
+              Expanded(
+                child: entries.isEmpty
+                    ? Center(
+                        child: Text(
+                          state.label(
+                            'No topics in English.',
+                            'हिंदी में कोई विषय उपलब्ध नहीं है।',
+                          ),
+                        ),
+                      )
+                    : _EntryList(state: state, entries: entries),
+              ),
+            ],
+          ),
         ),
       );
     },
@@ -1444,7 +1669,9 @@ class ArticleScreen extends StatelessWidget {
             (entry) =>
                 entry.articleKey == selected.articleKey &&
                 entry.locale ==
-                    (selected.inDirectory ? selected.locale : state.locale),
+                    (selected.inDirectory && !selected.isAbbLocation
+                        ? selected.locale
+                        : state.locale),
           )
           .firstOrNull;
       if (entry == null) {
@@ -1469,9 +1696,11 @@ class ArticleScreen extends StatelessWidget {
       return Scaffold(
         backgroundColor: Colors.white,
         appBar: contentAppBar(
-          title: state.label('TSD Article', 'TSD लेख'),
+          title: entry.isAbbLocation
+              ? state.label('ABB Equipment Locations', 'ABB उपकरण लोकेशन')
+              : state.label('TSD Article', 'TSD लेख'),
           actions: [
-            if (!entry.inDirectory) ...[
+            if (!entry.inDirectory || entry.isAbbLocation) ...[
               LanguageSwitch(state: state),
               const SizedBox(width: 12),
             ],
@@ -1535,6 +1764,8 @@ class ArticleScreen extends StatelessWidget {
                   },
                 ),
               ),
+              if (entry.isAbbLocation)
+                _AbbPageNavigation(state: state, entry: entry),
             ],
           ),
         ),

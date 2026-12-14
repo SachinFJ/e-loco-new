@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeft, BookCopy, BookOpen, ChevronLeft, ChevronRight, FileText, Search } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowLeft, BookCopy, BookOpen, ChevronLeft, ChevronRight, FileText, Search, X, ZoomIn } from 'lucide-react';
 import './book-slices.css';
 
 const path = '/admin/book-slices';
@@ -80,8 +80,10 @@ function BookReader({ book, t }) {
     const found = [];
     for (const group of book.chapters) {
       for (const [index, slice] of group.slices.entries()) {
-        const parts = [slice.title, ...slice.blocks.flatMap((block) => block.type === 'text' ? [block.text] : block.rows.flat())];
-        if (parts.some((text) => text.normalize('NFC').toLocaleLowerCase().includes(search))) {
+        const parts = [slice.title, slice.titleHi, slice.keywords, ...slice.blocks.flatMap((block) =>
+          block.type === 'text' ? [block.text] : block.type === 'image' ? [block.alt] : block.rows.flat())];
+        const normalized = parts.filter(Boolean).join(' ').normalize('NFC').toLocaleLowerCase();
+        if (search.split(/\s+/).every((term) => normalized.includes(term))) {
           found.push({ group, index, slice });
         }
       }
@@ -94,6 +96,12 @@ function BookReader({ book, t }) {
     setSliceIndex(index);
     setQuery('');
   }
+  const sliceTitle = (slice) => t(slice.title, slice.titleHi || slice.title);
+  const chapterIndex = book.chapters.indexOf(chapter);
+  const previous = sliceIndex ? [chapter.number, sliceIndex - 1]
+    : chapterIndex > 0 ? [book.chapters[chapterIndex - 1].number, book.chapters[chapterIndex - 1].slices.length - 1] : null;
+  const next = sliceIndex + 1 < chapter.slices.length ? [chapter.number, sliceIndex + 1]
+    : chapterIndex + 1 < book.chapters.length ? [book.chapters[chapterIndex + 1].number, 0] : null;
 
   return <section className="book-reader">
     <header className="book-header surface">
@@ -116,7 +124,7 @@ function BookReader({ book, t }) {
             : <p className="book-result-count">{t('No matching sections', 'कोई सेक्शन नहीं मिला')}</p>}
           {results.map(({ group, index, slice }) =>
             <button type="button" className="slice-link" key={group.number + '-' + index} onClick={() => select(group.number, index)}>
-              <span>{slice.title}</span><small>PDF {slice.page}</small>
+              <span>{sliceTitle(slice)}</span><small>PDF {slice.page}</small>
             </button>)}
         </div> : <>
           <label className="book-chapter-label">{t('Chapter', 'अध्याय')}
@@ -130,15 +138,15 @@ function BookReader({ book, t }) {
             {chapter.slices.map((slice, index) =>
               <button type="button" key={index} className={'slice-link depth-' + slice.depth}
                 aria-current={index === sliceIndex ? 'page' : undefined} onClick={() => select(chapterNumber, index)}>
-                <span>{slice.title}</span><small>{printedPage(slice.page) ?? 'PDF ' + slice.page}</small>
+                <span>{sliceTitle(slice)}</span><small>{printedPage(slice.page) ?? 'PDF ' + slice.page}</small>
               </button>)}
           </nav>
         </>}
       </aside>
-      <article className="book-article surface" lang="hi">
+      <article className="book-article surface" lang={book.locale || 'hi'}>
         <header className="book-article-head">
           <span className="book-chapter-name">{chapter.number ? t('Chapter ', 'अध्याय ') + chapter.number + ' · ' : ''}{chapter.title}</span>
-          <h2>{current.title}</h2>
+          <h2>{sliceTitle(current)}</h2>
           <p>{t('PDF pages', 'PDF पेज')} {numberRange(ownPage.number, Math.max(...pages))}</p>
         </header>
         {current.blocks.length === 0 && ownPage.figureOnly && <p className="book-figure-note"><FileText size={18} />
@@ -151,6 +159,7 @@ function BookReader({ book, t }) {
               {printedPage(block.page) != null && ' · ' + t('Book page ', 'किताब का पेज ') + printedPage(block.page)}
             </div>}
             {block.type === 'text' ? <div className="book-text">{block.text}</div>
+              : block.type === 'image' ? <BookImage key={block.mediaId} block={block} t={t} />
               : <div className="book-table-scroll"><table className="book-table"><tbody>
                 {block.rows.map((row, rowIndex) => <tr key={rowIndex}>
                   {row.map((cell, cellIndex) => <td key={cellIndex}>{cell}</td>)}
@@ -162,19 +171,41 @@ function BookReader({ book, t }) {
           <h3>{t('Subsections', 'उप-सेक्शन')}</h3>
           {children.map(({ section, index }) =>
             <button type="button" className="slice-link" key={index} onClick={() => select(chapterNumber, index)}>
-              <span>{section.title}</span><ChevronRight size={15} aria-hidden="true" />
+              <span>{sliceTitle(section)}</span><ChevronRight size={15} aria-hidden="true" />
             </button>)}
         </div>}
         {chapterFigures.length > 0 && <p className="book-figure-note">
           {t('Figure-only PDF pages in this chapter', 'इस अध्याय में केवल चित्र वाले PDF पेज')} {chapterFigures.map((page) => page.number).join(', ')}
         </p>}
         <div className="book-pagination">
-          <button type="button" className="button secondary" disabled={sliceIndex === 0}
-            onClick={() => select(chapterNumber, sliceIndex - 1)}><ChevronLeft size={17} />{t('Previous section', 'पिछला सेक्शन')}</button>
-          <button type="button" className="button secondary" disabled={sliceIndex + 1 === chapter.slices.length}
-            onClick={() => select(chapterNumber, sliceIndex + 1)}>{t('Next section', 'अगला सेक्शन')}<ChevronRight size={17} /></button>
+          <button type="button" className="button secondary" disabled={!previous}
+            onClick={() => select(...previous)}><ChevronLeft size={17} />{t('Previous section', 'पिछला सेक्शन')}</button>
+          <button type="button" className="button secondary" disabled={!next}
+            onClick={() => select(...next)}>{t('Next section', 'अगला सेक्शन')}<ChevronRight size={17} /></button>
         </div>
       </article>
     </div>
   </section>;
+}
+
+function BookImage({ block, t }) {
+  const dialog = useRef(null);
+  const [zoom, setZoom] = useState(1);
+  const src = '/api/admin/media/' + block.mediaId;
+  return <figure className="book-image">
+    <button className="book-image-preview" type="button" onClick={() => { setZoom(1); dialog.current.showModal(); }}>
+      <img src={src} alt={block.alt} loading="lazy" />
+      <span><ZoomIn size={16} />{t('Zoom diagram', 'चित्र बड़ा करें')}</span>
+    </button>
+    <dialog className="book-image-dialog" ref={dialog} aria-label={block.alt}>
+      <div className="book-image-tools">
+        <label>{t('Zoom', 'ज़ूम')} <input type="range" min="1" max="4" step=".25" value={zoom}
+          onChange={(event) => setZoom(Number(event.target.value))} /></label>
+        <button className="button secondary" type="button" onClick={() => dialog.current.close()}>
+          <X size={16} />{t('Close', 'बंद करें')}
+        </button>
+      </div>
+      <div className="book-image-pan"><img src={src} alt={block.alt} style={{ width: zoom * 100 + '%' }} /></div>
+    </dialog>
+  </figure>;
 }

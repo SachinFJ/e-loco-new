@@ -48,6 +48,7 @@ class TsdEntry {
   final int directoryOrder;
   final DirectoryQuizQuestion? quiz;
   bool get inDirectory => directoryGroup.isNotEmpty;
+  bool get isAbbLocation => articleKey.startsWith('abb-location-');
 }
 
 class DirectoryQuizQuestion {
@@ -84,7 +85,9 @@ enum TsdSearchScope {
   bool get inDirectory => index >= directory.index;
 
   bool includes(TsdEntry entry, String locale) {
-    if (entry.locale != (inDirectory ? 'en' : locale)) return false;
+    if (entry.locale != (inDirectory && !entry.isAbbLocation ? 'en' : locale)) {
+      return false;
+    }
     if (this == library) return true;
     if (entry.family != 'three-phase' || entry.inDirectory != inDirectory) {
       return false;
