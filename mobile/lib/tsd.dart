@@ -277,8 +277,9 @@ class TsdSearch {
   ) {
     if (candidate.code == compact) return 160;
     if (compact.length >= 4 && candidate.code.startsWith(compact)) return 125;
-    if (exactFaultQuery && ' ${candidate.title} '.contains(' $query '))
+    if (exactFaultQuery && ' ${candidate.title} '.contains(' $query ')) {
       return 130;
+    }
     if (candidate.title == query) return 110;
     if (candidate.title.startsWith(query)) return 95;
     if (candidate.title.contains(query)) return 80;
