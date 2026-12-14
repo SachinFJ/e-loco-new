@@ -299,15 +299,61 @@ class TsdRepository {
     return (entries: entries, search: TsdSearch(entries));
   }
 
-  Future<Uint8List?> media(String id) async {
-    final rows = await (await _db).query(
+  Future<Uint8List?> media(String id, {String? token}) async {
+    final db = await _db;
+    final rows = await db.query(
       'media',
       columns: ['bytes'],
       where: 'id = ?',
       whereArgs: [id],
       limit: 1,
     );
-    return rows.isEmpty ? null : rows.first['bytes'] as Uint8List;
+    if (rows.isNotEmpty) return rows.first['bytes'] as Uint8List;
+    return token == null ? null : _downloadImage(db, token, id);
+  }
+
+  Future<Uint8List> _downloadImage(Database db, String token, String id) async {
+    final bytes = await api.media(token, id);
+    await db.insert('media', {
+      'id': id,
+      'bytes': bytes,
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+    return bytes;
+  }
+
+  Future<Set<String>> _cachedMediaIds(Database db) async => (await db.query(
+    'media',
+    columns: ['id'],
+  )).map((row) => row['id'] as String).toSet();
+
+  Future<void> downloadBookMedia(
+    String token,
+    Set<String> ids,
+    void Function(int complete) onProgress,
+  ) async {
+    final db = await _db;
+    final existing = await _cachedMediaIds(db);
+    final missing = ids.difference(existing);
+    var complete = ids.length - missing.length;
+    onProgress(complete);
+    await _downloadMissing(db, token, missing, () => onProgress(++complete));
+  }
+
+  Future<void> _downloadMissing(
+    Database db,
+    String token,
+    Iterable<String> ids, [
+    void Function()? onImage,
+  ]) async {
+    final missing = ids.iterator;
+    await Future.wait(
+      List.generate(6, (_) async {
+        while (missing.moveNext()) {
+          await _downloadImage(db, token, missing.current);
+          onImage?.call();
+        }
+      }),
+    );
   }
 
   Future<bool> sync(String token) async {
@@ -321,37 +367,38 @@ class TsdRepository {
     final snapshot = await api.snapshot(token, revision);
     if (snapshot == null) return false;
 
-    final mediaIds = (snapshot['media'] as List<dynamic>).cast<String>();
-    final localMedia = (await db.query(
-      'media',
-      columns: ['id'],
-    )).map((row) => row['id']).toSet();
-    final missing = mediaIds.where((id) => !localMedia.contains(id)).iterator;
-    await Future.wait(
-      List.generate(6, (_) async {
-        while (missing.moveNext()) {
-          final id = missing.current;
-          final bytes = await api.media(token, id);
-          await db.insert('media', {
-            'id': id,
-            'bytes': bytes,
-          }, conflictAlgorithm: ConflictAlgorithm.ignore);
-        }
-      }),
+    final mediaIds = (snapshot['media'] as List<dynamic>)
+        .cast<String>()
+        .toSet();
+    final localMedia = await _cachedMediaIds(db);
+    final entries = (snapshot['entries'] as List<dynamic>)
+        .cast<Map<String, dynamic>>();
+    final standardMedia = <String>{};
+    final bookMedia = <String>{};
+    for (final data in entries) {
+      final entry = TsdEntry.fromJson(data);
+      final set = entry.illustratedBook?.downloadsOnDemand == true
+          ? bookMedia
+          : standardMedia;
+      set.addAll(entry.imageIds);
+    }
+    final deferred = bookMedia.difference(standardMedia);
+    await _downloadMissing(
+      db,
+      token,
+      mediaIds.difference(localMedia).difference(deferred),
     );
 
     await db.transaction((transaction) async {
       final batch = transaction.batch();
       batch.delete('entries');
-      for (final data in snapshot['entries'] as List<dynamic>) {
-        final entry = data as Map<String, dynamic>;
+      for (final entry in entries) {
         batch.insert('entries', {
           'id': entry['id'],
           'value': jsonEncode(entry),
         });
       }
-      final current = mediaIds.toSet();
-      for (final oldId in localMedia.difference(current)) {
+      for (final oldId in localMedia.difference(mediaIds)) {
         batch.delete('media', where: 'id = ?', whereArgs: [oldId]);
       }
       batch.insert('catalog_meta', {

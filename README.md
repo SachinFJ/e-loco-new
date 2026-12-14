@@ -59,6 +59,8 @@ ABB Data & Equipment Locations is available in Book Slice and in the Android Thr
 
 Underframe Checking of Electric Locos uses the same workflow. Publish its manifest at `PUT /api/admin/book-slices/underframe-checking`. Its 64 original pages include a separate WAP-4 and WAG-7 reference chapter.
 
+Publish Three Phase Quick Tips and Three Phase Hindi Manual at `PUT /api/admin/book-slices/three-phase-quick-tips` and `PUT /api/admin/book-slices/three-phase-hindi-manual`. Both are available in Book Slice and directly under Three Phase. The app syncs their search indexes, saves opened page images locally, and offers a full-book offline download. The Hindi manual uses its original page images for reading and a separate index for Hindi phrases, chapter names, and fault codes.
+
 ## Catalog coverage
 
 The reference is *Indian Railways e-Locos TSD v1.1*. Import normalizes headings, lists, tables, and diagram links while preserving technical wording, values, and step order. Browse, search, and article views use the selected language. The source contains the Three Phase, Conventional, and EMU/MEMU library, with WAG-9 within Three Phase. A dedicated WAG-12 catalog needs its own source. For operating procedures, use the applicable official TSD.

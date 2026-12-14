@@ -48,10 +48,13 @@ class TsdEntry {
   final int directoryOrder;
   final DirectoryQuizQuestion? quiz;
   bool get inDirectory => directoryGroup.isNotEmpty;
-  IllustratedBook? get illustratedBook => IllustratedBook.values
-      .where((book) => articleKey.startsWith(book.articlePrefix))
-      .firstOrNull;
+  IllustratedBook? get illustratedBook =>
+      IllustratedBook.fromArticleKey(articleKey);
+  Iterable<String> get imageIds =>
+      _imageSource.allMatches(html).map((match) => match.group(1)!);
 }
+
+final _imageSource = RegExp(r'''src=["']media/([0-9a-f]{64})["']''');
 
 enum IllustratedBook {
   abb('abb-location-', 'ABB Equipment Locations', 'ABB उपकरण लोकेशन'),
@@ -59,12 +62,29 @@ enum IllustratedBook {
     'underframe-checking-',
     'Underframe Checking',
     'अंडरफ्रेम की जाँच',
+  ),
+  quickTips(
+    'three-phase-quick-tips-',
+    'Three Phase Quick Tips',
+    'तीन फेज़ क्विक टिप्स',
+  ),
+  hindiManual(
+    'three-phase-hindi-manual-',
+    'Three Phase Hindi Manual',
+    'तीन फेज़ हिंदी पुस्तिका',
   );
 
   const IllustratedBook(this.articlePrefix, this.en, this.hi);
   final String articlePrefix, en, hi;
 
+  bool get isEquipmentReference => this == abb || this == underframe;
+  bool get downloadsOnDemand => !isEquipmentReference;
+
   String title(String locale) => localized(locale, en, hi);
+
+  static IllustratedBook? fromArticleKey(String articleKey) => values
+      .where((book) => articleKey.startsWith(book.articlePrefix))
+      .firstOrNull;
 }
 
 class DirectoryQuizQuestion {

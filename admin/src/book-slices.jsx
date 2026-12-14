@@ -97,6 +97,7 @@ function BookReader({ book, t }) {
     setQuery('');
   }
   const sliceTitle = (slice) => t(slice.title, slice.titleHi || slice.title);
+  const chapterTitle = (group) => t(group.title, group.titleHi || group.title);
   const chapterIndex = book.chapters.indexOf(chapter);
   const previous = sliceIndex ? [chapter.number, sliceIndex - 1]
     : chapterIndex > 0 ? [book.chapters[chapterIndex - 1].number, book.chapters[chapterIndex - 1].slices.length - 1] : null;
@@ -131,7 +132,7 @@ function BookReader({ book, t }) {
             <select aria-label={t('Chapter', 'अध्याय')} value={chapterNumber}
               onChange={(event) => select(Number(event.target.value))}>
               {book.chapters.map((item) =>
-                <option key={item.number} value={item.number}>{item.number ? item.number + '. ' : ''}{item.title}</option>)}
+                <option key={item.number} value={item.number}>{item.number ? item.number + '. ' : ''}{chapterTitle(item)}</option>)}
             </select>
           </label>
           <nav aria-label={t('Chapter sections', 'अध्याय के सेक्शन')} className="book-slice-list">
@@ -145,7 +146,7 @@ function BookReader({ book, t }) {
       </aside>
       <article className="book-article surface" lang={book.locale || 'hi'}>
         <header className="book-article-head">
-          <span className="book-chapter-name">{chapter.number ? t('Chapter ', 'अध्याय ') + chapter.number + ' · ' : ''}{chapter.title}</span>
+          <span className="book-chapter-name">{chapter.number ? t('Chapter ', 'अध्याय ') + chapter.number + ' · ' : ''}{chapterTitle(chapter)}</span>
           <h2>{sliceTitle(current)}</h2>
           <p>{t('PDF pages', 'PDF पेज')} {numberRange(ownPage.number, Math.max(...pages))}</p>
         </header>

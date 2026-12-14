@@ -18,6 +18,8 @@ const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const illustratedBooks = new Map([
   ['abb-locations', { prefix: 'abb-location-', source: 'ABB Data & Equipment Locations · ZRTI Bhusawal' }],
   ['underframe-checking', { prefix: 'underframe-checking-', source: 'Underframe Checking of Electric Locos' }],
+  ['three-phase-quick-tips', { prefix: 'three-phase-quick-tips-', source: 'Quick Bits & Instructions for 3-Phase Locos', section: 'quick' }],
+  ['three-phase-hindi-manual', { prefix: 'three-phase-hindi-manual-', source: 'Three Phase Hindi Manual · Central Railway', section: 'instructions' }],
 ]);
 const block = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), page: pageNumber, text: z.string().min(1).max(60000) }),
@@ -46,6 +48,7 @@ const document = z.object({
   chapters: z.array(z.object({
     number: z.number().int().min(0).max(500),
     title,
+    titleHi: title.optional(),
     from: pageNumber,
     to: pageNumber,
     slices: z.array(slice).min(1).max(2000),
@@ -110,7 +113,7 @@ function plainHtml(text) {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
 
-function illustratedEntries(book, { prefix, source }) {
+function illustratedEntries(book, { prefix, source, section: catalogSection }) {
   return book.chapters.flatMap((chapter) => chapter.slices.flatMap((section) => {
     const articleKey = prefix + String(section.page).padStart(3, '0');
     const image = section.blocks.find((item) => item.type === 'image');
@@ -118,16 +121,19 @@ function illustratedEntries(book, { prefix, source }) {
       const hi = locale === 'hi';
       const title = hi ? section.titleHi : section.title;
       const pdfPage = hi ? 'मूल PDF पेज ' : 'Original PDF page ';
-      const html = cleanContent('<p>' + pdfPage + section.page + '</p>'
+      const printed = book.pages[section.page - 1].printed;
+      const pageLabel = pdfPage + section.page + (printed == null || printed === section.page
+        ? '' : (hi ? ' · किताब का पेज ' : ' · Book page ') + printed);
+      const html = cleanContent('<p>' + pageLabel + '</p>'
         + '<img src="media/' + image.mediaId + '" alt="' + plainHtml(title) + '">');
       return {
         id: articleKey + '-' + locale + '.html',
-        articleKey, locale, family: 'three-phase', section: 'equipment', title, code: '',
+        articleKey, locale, family: 'three-phase', section: catalogSection ?? 'equipment', title, code: '',
         html,
         searchText: [section.title, section.titleHi, chapter.title, section.keywords, searchableText(html)].filter(Boolean).join(' '),
         source,
         sourceFile: book.sourceName,
-        directoryGroup: 'locations',
+        directoryGroup: catalogSection ? 'instructions' : 'locations',
         directoryOrder: section.page,
       };
     });

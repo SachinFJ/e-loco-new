@@ -283,6 +283,17 @@ class _DirectoryMenu extends StatelessWidget {
           'Operating Manual',
           'संचालन पुस्तिका',
           [
+            for (final book in IllustratedBook.values.where(
+              (book) => !book.isEquipmentReference,
+            ))
+              tile(
+                book.en,
+                book.hi,
+                book == IllustratedBook.quickTips
+                    ? Icons.bolt_rounded
+                    : Icons.menu_book_outlined,
+                _IllustratedBookScreen(state: state, book: book),
+              ),
             tile(
               'Circuits',
               'सर्किट',
@@ -450,7 +461,9 @@ class _DirectoryDocuments extends StatelessWidget {
           child: Column(
             children: [
               if (group == 'locations')
-                for (final book in IllustratedBook.values)
+                for (final book in IllustratedBook.values.where(
+                  (book) => book.isEquipmentReference,
+                ))
                   _IllustratedBookLink(state: state, book: book),
               Expanded(
                 child: entries.isEmpty
@@ -511,9 +524,12 @@ class _IllustratedBookLink extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
     child: _NavigationTile(
       label: book.title(state.locale),
-      icon: book == IllustratedBook.abb
-          ? Icons.location_on_outlined
-          : Icons.fact_check_outlined,
+      icon: switch (book) {
+        IllustratedBook.abb => Icons.location_on_outlined,
+        IllustratedBook.underframe => Icons.fact_check_outlined,
+        IllustratedBook.quickTips => Icons.bolt_rounded,
+        IllustratedBook.hindiManual => Icons.menu_book_outlined,
+      },
       compact: true,
       primary: true,
       onTap: () => Navigator.of(context).push(
@@ -596,9 +612,104 @@ class _IllustratedBookScreenState extends State<_IllustratedBookScreen> {
       'WAP-4 और WAG-7 कन्वेंशनल संदर्भ',
     ),
   ];
+  static const _quickTipsGroups = [
+    (1, 8, 'Bogie isolation and switches', 'बोगी आइसोलेशन और स्विच'),
+    (9, 16, 'Breakers, traction and MU', 'ब्रेकर, ट्रैक्शन और MU'),
+    (17, 21, 'IGBT converters and cooling', 'IGBT कन्वर्टर और कूलिंग'),
+    (
+      22,
+      27,
+      'TPWS, radar and auxiliary equipment',
+      'TPWS, रडार और सहायक उपकरण',
+    ),
+    (
+      28,
+      41,
+      'Air pressure, brakes and speed limits',
+      'एयर प्रेशर, ब्रेक और गति',
+    ),
+    (
+      42,
+      51,
+      'VCB, voltage and converter faults',
+      'VCB, वोल्टेज और कन्वर्टर दोष',
+    ),
+    (52, 59, 'Cab controls, relays and lights', 'कैब नियंत्रण, रिले और लाइट'),
+  ];
+  static const _hindiManualGroups = [
+    (1, 8, 'Front matter and contents', 'प्रारंभिक पृष्ठ और विषय सूची'),
+    (9, 10, 'Technical data', 'तकनीकी डेटा'),
+    (11, 13, 'General features', 'सामान्य विशेषताएँ'),
+    (14, 15, 'Advantages of three-phase locomotives', 'तीन फेज़ लोको के फायदे'),
+    (16, 21, 'Mechanical features', 'यांत्रिक विशेषताएँ'),
+    (22, 24, 'Abbreviations', 'संक्षिप्त नाम'),
+    (25, 27, 'Battery', 'बैटरी'),
+    (28, 52, 'Equipment locations', 'विविध लोकेशन'),
+    (53, 76, 'High-voltage equipment', 'उच्च वोल्टेज के उपकरण'),
+    (77, 93, 'Air circuit and brake system', 'एयर सर्किट और ब्रेक सिस्टम'),
+    (94, 107, 'Locomotive preparation', 'लोको तैयार करना'),
+    (108, 123, 'Modified Knorr CCB', 'मॉडिफाइड नॉर कंप्यूटर कंट्रोल ब्रेक'),
+    (124, 132, 'Protection schemes', 'बचावात्मक योजनाएँ'),
+    (133, 161, 'Display screens', 'डिस्प्ले स्क्रीन'),
+    (162, 166, 'Multiple-unit operation', 'मल्टीपल यूनिट ऑपरेशन'),
+    (167, 172, 'Dead locomotive movement', 'डेड लोको संचालन'),
+    (
+      173,
+      174,
+      'Do’s and don’ts for loco pilots',
+      'लोको पायलटों के लिए क्या करें और क्या न करें',
+    ),
+    (175, 294, 'Troubleshooting by fault message', 'दोष निवारण निर्देशिका'),
+    (
+      295,
+      299,
+      'Troubleshooting without a fault message',
+      'बिना फ़ॉल्ट मैसेज के दोष निवारण',
+    ),
+  ];
 
   String query = '';
+  List<TsdEntry>? _indexedCatalog;
+  String? _indexedLocale;
+  late List<TsdEntry> _pages;
+  late TsdSearch _search;
+  int? _downloadProgress;
+  String? _downloadStatus;
   AppState get state => widget.state;
+
+  Future<void> _downloadBook() async {
+    final token = state.session?.token;
+    if (token == null) return;
+    final ids = _pages.expand((page) => page.imageIds).toSet();
+    setState(() {
+      _downloadProgress = 0;
+      _downloadStatus = null;
+    });
+    try {
+      await state.repository.downloadBookMedia(token, ids, (complete) {
+        if (mounted) setState(() => _downloadProgress = complete);
+      });
+      if (mounted) {
+        setState(
+          () => _downloadStatus = state.label(
+            'Available offline',
+            'ऑफ़लाइन उपलब्ध',
+          ),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(
+          () => _downloadStatus = state.label(
+            'Download interrupted. Tap to resume.',
+            'डाउनलोड रुका। जारी रखने के लिए टैप करें।',
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _downloadProgress = null);
+    }
+  }
 
   Widget _page(TsdEntry entry) => ListTile(
     title: Text(entry.title),
@@ -616,13 +727,21 @@ class _IllustratedBookScreenState extends State<_IllustratedBookScreen> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: state,
     builder: (context, _) {
-      final pages = _illustratedPages(state, widget.book);
-      final groups = widget.book == IllustratedBook.abb
-          ? _abbGroups
-          : _underframeGroups;
-      final results = query.isEmpty
-          ? null
-          : TsdSearch(pages).find(query, state.locale);
+      if (!identical(_indexedCatalog, state.entries) ||
+          _indexedLocale != state.locale) {
+        _indexedCatalog = state.entries;
+        _indexedLocale = state.locale;
+        _pages = _illustratedPages(state, widget.book);
+        _search = TsdSearch(_pages);
+      }
+      final pages = _pages;
+      final groups = switch (widget.book) {
+        IllustratedBook.abb => _abbGroups,
+        IllustratedBook.underframe => _underframeGroups,
+        IllustratedBook.quickTips => _quickTipsGroups,
+        IllustratedBook.hindiManual => _hindiManualGroups,
+      };
+      final results = query.isEmpty ? null : _search.find(query, state.locale);
       return Scaffold(
         appBar: handbookAppBar(
           title: Text(widget.book.title(state.locale)),
@@ -684,6 +803,26 @@ class _IllustratedBookScreenState extends State<_IllustratedBookScreen> {
                             ),
                           ),
                         ),
+                        if (widget.book.downloadsOnDemand)
+                          ListTile(
+                            leading: const Icon(
+                              Icons.download_outlined,
+                              color: linkInk,
+                            ),
+                            title: Text(
+                              state.label(
+                                'Download book for offline',
+                                'ऑफ़लाइन पढ़ने के लिए किताब डाउनलोड करें',
+                              ),
+                            ),
+                            subtitle: _downloadProgress == null
+                                ? (_downloadStatus == null
+                                      ? null
+                                      : Text(_downloadStatus!))
+                                : Text('$_downloadProgress / ${pages.length}'),
+                            enabled: _downloadProgress == null,
+                            onTap: _downloadBook,
+                          ),
                         for (final (from, to, en, hi) in groups)
                           ExpansionTile(
                             key: PageStorageKey(from),
@@ -943,6 +1082,11 @@ class _FamilyScreen extends StatelessWidget {
                     ),
                   ),
                 ),
+              if (family == 'three-phase')
+                for (final book in IllustratedBook.values.where(
+                  (book) => !book.isEquipmentReference,
+                ))
+                  _IllustratedBookLink(state: state, book: book),
               if (state.entries.isEmpty)
                 Padding(
                   padding: const EdgeInsets.all(16),
@@ -1219,7 +1363,9 @@ class _SectionScreen extends StatelessWidget {
           child: Column(
             children: [
               if (family == 'three-phase' && section == 'equipment')
-                for (final book in IllustratedBook.values)
+                for (final book in IllustratedBook.values.where(
+                  (book) => book.isEquipmentReference,
+                ))
                   _IllustratedBookLink(state: state, book: book),
               Expanded(
                 child: entries.isEmpty
@@ -1958,7 +2104,10 @@ class _DiagramImage extends StatefulWidget {
 
 class _DiagramImageState extends State<_DiagramImage> {
   late final Future<Uint8List?> _bytes = widget.source.startsWith('media/')
-      ? widget.state.repository.media(widget.source.substring(6))
+      ? widget.state.repository.media(
+          widget.source.substring(6),
+          token: widget.state.session?.token,
+        )
       : Future<Uint8List?>.value(null);
 
   @override
