@@ -59,6 +59,16 @@ void main() {
     );
   });
 
+  test('an exact fault code in a book heading beats similar codes', () {
+    final bookSearch = TsdSearch([
+      sample('incorrect', 'Fault F0103P1'),
+      sample('correct', 'Fault F0101P1, F0102P1'),
+    ]);
+
+    expect(bookSearch.find('F0101P1', 'en').first.id, 'correct');
+    expect(bookSearch.find('f 0102 p1', 'en').first.id, 'correct');
+  });
+
   test(
     'directory topics, diagrams and quiz questions can be searched offline',
     () {

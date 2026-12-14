@@ -227,6 +227,7 @@ class TsdSearch {
     : _index = entries.map(_IndexedEntry.new).toList(growable: false);
 
   final List<_IndexedEntry> _index;
+  static final _fullFaultCode = RegExp(r'^f\d{4}p\d+$');
 
   List<TsdEntry> find(
     String query,
@@ -236,6 +237,7 @@ class TsdSearch {
     final normalized = normalizeSearch(query);
     if (normalized.isEmpty) return const [];
     final compact = normalized.replaceAll(' ', '');
+    final exactFaultQuery = _fullFaultCode.hasMatch(compact);
     final queryWords = normalized.split(' ');
     final hits = <({TsdEntry entry, int score})>[];
     for (final candidate in _index) {
@@ -243,7 +245,7 @@ class TsdSearch {
       if (!scope.includes(entry, locale)) continue;
       final score = scope.byNumber
           ? _rankFaultNumber(candidate.code, compact)
-          : _rank(candidate, normalized, compact, queryWords);
+          : _rank(candidate, normalized, compact, queryWords, exactFaultQuery);
       if (score <= 0) continue;
       hits.add((entry: candidate.entry, score: score));
     }
@@ -271,9 +273,12 @@ class TsdSearch {
     String query,
     String compact,
     List<String> words,
+    bool exactFaultQuery,
   ) {
     if (candidate.code == compact) return 160;
     if (compact.length >= 4 && candidate.code.startsWith(compact)) return 125;
+    if (exactFaultQuery && ' ${candidate.title} '.contains(' $query '))
+      return 130;
     if (candidate.title == query) return 110;
     if (candidate.title.startsWith(query)) return 95;
     if (candidate.title.contains(query)) return 80;
