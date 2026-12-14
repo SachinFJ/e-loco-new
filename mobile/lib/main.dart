@@ -66,8 +66,17 @@ class SplashScreen extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const RailEmblem(size: 142),
-              const SizedBox(height: 12),
+              TweenAnimationBuilder<double>(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 480),
+                curve: Curves.easeOutCubic,
+                tween: Tween(begin: .75, end: 1),
+                builder: (_, value, child) =>
+                    Transform.scale(scale: value, child: child),
+                child: const RailEmblem(size: 80),
+              ),
+              const SizedBox(height: 20),
               Text(
                 appName,
                 style: Theme.of(context).textTheme.headlineMedium?.copyWith(
@@ -75,6 +84,8 @@ class SplashScreen extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                 ),
               ),
+              const SizedBox(height: 28),
+              const RailLoader(color: Colors.white),
             ],
           ),
         ),

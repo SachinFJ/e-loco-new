@@ -69,7 +69,7 @@ class _DiagramViewerState extends State<DiagramViewer>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xFFF1F3EF),
+    backgroundColor: headerInk,
     appBar: handbookAppBar(title: Text(_label('Diagram', 'आरेख'))),
     body: SafeArea(
       child: Column(
@@ -97,11 +97,14 @@ class _DiagramViewerState extends State<DiagramViewer>
               },
             ),
           ),
-          const Divider(height: 1),
-          ColoredBox(
-            color: Colors.white,
+
+          DecoratedBox(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+            ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               child: Column(
                 children: [
                   Text(
@@ -119,18 +122,20 @@ class _DiagramViewerState extends State<DiagramViewer>
                       return Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          IconButton(
+                          IconButton.filledTonal(
                             icon: const Icon(Icons.remove_rounded),
                             tooltip: _label('Zoom out', 'ज़ूम घटाएँ'),
                             onPressed: scale > 1 + _epsilon
                                 ? () => _zoomTo(_requestedScale / _step)
                                 : null,
                           ),
+                          const SizedBox(width: 12),
                           Text(
                             '${(scale * 100).round()}%',
-                            style: Theme.of(context).textTheme.titleSmall,
+                            style: sectionStyle,
                           ),
-                          IconButton(
+                          const SizedBox(width: 12),
+                          IconButton.filledTonal(
                             icon: const Icon(Icons.add_rounded),
                             tooltip: _label('Zoom in', 'ज़ूम बढ़ाएँ'),
                             onPressed: scale < _maxScale - _epsilon
@@ -138,7 +143,7 @@ class _DiagramViewerState extends State<DiagramViewer>
                                 : null,
                           ),
                           const SizedBox(width: 10),
-                          IconButton(
+                          IconButton.filledTonal(
                             icon: const Icon(Icons.fit_screen_rounded),
                             tooltip: _label(
                               'Fit to screen',

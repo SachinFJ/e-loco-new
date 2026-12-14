@@ -1,6 +1,36 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, BookCopy, BookOpen, ChevronLeft, ChevronRight, FileText, Search, X, ZoomIn } from 'lucide-react';
+import {
+  Zap,
+  TrainFront,
+  MapPin,
+  ClipboardCheck,
+  ArrowLeft,
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  Search,
+  X,
+  ZoomIn,
+} from 'lucide-react';
 import './book-slices.css';
+
+const covers = {
+  'three-phase-quick-tips': Zap,
+  'three-phase-hindi-manual': BookOpen,
+  'underframe-checking': ClipboardCheck,
+  'abb-locations': MapPin,
+  wag5: TrainFront,
+};
+
+function Cover({ slug }) {
+  const Icon = covers[slug] ?? BookOpen;
+  return (
+    <span className="book-cover" data-book={slug}>
+      <Icon size={26} aria-hidden="true" />
+    </span>
+  );
+}
 
 const path = '/admin/book-slices';
 
@@ -24,37 +54,87 @@ export function BookSlices({ t, run }) {
         if (selected) setBook(data.book);
         else setShelf(data.books);
       })
-      .catch(() => { if (!abort.signal.aborted) setError(true); });
+      .catch(() => {
+        if (!abort.signal.aborted) setError(true);
+      });
     return () => abort.abort();
   }, [run, selected]);
 
   function open(slug) {
+    setBook(null);
     setSelected(slug);
     window.scrollTo({ top: 0 });
   }
 
-  return <>
-    {selected && <button className="button back-button" type="button" onClick={() => open(null)}>
-      <ArrowLeft size={17} />Book Slice
-    </button>}
-    {error ? <p className="notice error" role="alert">{t('The book could not be loaded.', 'किताब लोड नहीं हो सकी।')}</p>
-      : selected ? book ? <BookReader key={selected} book={book} t={t} />
-        : <p role="status">{t('Loading book…', 'किताब लोड हो रही है…')}</p>
-      : <section className="book-shelf" aria-labelledby="book-slice-heading">
-        <h1 id="book-slice-heading">Book Slice</h1>
-        {shelf === null ? <p role="status">{t('Loading books…', 'किताबें लोड हो रही हैं…')}</p>
-          : shelf.length ? <div className="book-grid">
-            {shelf.map((item) => <button className="book-tile surface" type="button" key={item.slug} onClick={() => open(item.slug)}>
-              <span className="book-cover"><BookOpen size={30} aria-hidden="true" /></span>
-              <span><strong>{item.title}</strong><small>{item.pageCount} {t('PDF pages', 'PDF पेज')}</small></span>
-              <ChevronRight size={20} className="book-tile-arrow" aria-hidden="true" />
-            </button>)}
-          </div> : <p>{t('No books have been imported.', 'अभी कोई किताब इंपोर्ट नहीं हुई है।')}</p>}
-      </section>}
-  </>;
+  return (
+    <>
+      {selected && (
+        <button className="button back-button" type="button" onClick={() => open(null)}>
+          <ArrowLeft size={17} />
+          {t('Book Slice', 'पुस्तक संग्रह')}
+        </button>
+      )}
+      {error ? (
+        <p className="notice error" role="alert">
+          {t('The book could not be loaded.', 'किताब लोड नहीं हो सकी।')}
+        </p>
+      ) : selected ? (
+        book ? (
+          <BookReader key={selected} slug={selected} book={book} t={t} />
+        ) : (
+          <p className="loading" role="status">
+            {t('Loading book…', 'किताब लोड हो रही है…')}
+          </p>
+        )
+      ) : (
+        <section className="book-shelf" aria-labelledby="book-slice-heading">
+          <header className="page-title">
+            <div>
+              <h1 id="book-slice-heading">{t('Book Slice', 'पुस्तक संग्रह')}</h1>
+              {shelf && (
+                <p>
+                  {shelf.length} {t('books', 'किताबें')} ·{' '}
+                  {shelf.reduce((sum, item) => sum + Number(item.pageCount), 0)} {t('PDF pages', 'PDF पेज')}
+                </p>
+              )}
+            </div>
+          </header>
+          {shelf === null ? (
+            <p className="loading" role="status">
+              {t('Loading books…', 'किताबें लोड हो रही हैं…')}
+            </p>
+          ) : shelf.length ? (
+            <div className="book-grid">
+              {shelf.map((item) => (
+                <button
+                  className="book-tile surface"
+                  type="button"
+                  key={item.slug}
+                  onClick={() => open(item.slug)}
+                >
+                  <Cover slug={item.slug} />
+                  <span>
+                    <strong>{item.title}</strong>
+                    <small>
+                      {item.pageCount} {t('PDF pages', 'PDF पेज')}
+                    </small>
+                  </span>
+                  <ChevronRight size={20} className="book-tile-arrow" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p>{t('No books have been imported.', 'अभी कोई किताब इंपोर्ट नहीं हुई है।')}</p>
+          )}
+        </section>
+      )}
+    </>
+  );
 }
 
-function BookReader({ book, t }) {
+function BookReader({ slug, book, t }) {
+  const article = useRef(null);
+  const active = useRef(null);
   const first = book.chapters.find((chapter) => chapter.number > 0) ?? book.chapters[0];
   const [chapterNumber, setChapterNumber] = useState(first.number);
   const [sliceIndex, setSliceIndex] = useState(0);
@@ -80,8 +160,14 @@ function BookReader({ book, t }) {
     const found = [];
     for (const group of book.chapters) {
       for (const [index, slice] of group.slices.entries()) {
-        const parts = [slice.title, slice.titleHi, slice.keywords, ...slice.blocks.flatMap((block) =>
-          block.type === 'text' ? [block.text] : block.type === 'image' ? [block.alt] : block.rows.flat())];
+        const parts = [
+          slice.title,
+          slice.titleHi,
+          slice.keywords,
+          ...slice.blocks.flatMap((block) =>
+            block.type === 'text' ? [block.text] : block.type === 'image' ? [block.alt] : block.rows.flat(),
+          ),
+        ];
         const normalized = parts.filter(Boolean).join(' ').normalize('NFC').toLocaleLowerCase();
         if (search.split(/\s+/).every((term) => normalized.includes(term))) {
           found.push({ group, index, slice });
@@ -95,118 +181,272 @@ function BookReader({ book, t }) {
     setChapterNumber(number);
     setSliceIndex(index);
     setQuery('');
+    requestAnimationFrame(() => {
+      const link = active.current;
+      if (link) link.parentElement.scrollTop = link.offsetTop - link.parentElement.clientHeight / 2;
+      article.current?.scrollIntoView({ block: 'start' });
+    });
   }
   const sliceTitle = (slice) => t(slice.title, slice.titleHi || slice.title);
   const chapterTitle = (group) => t(group.title, group.titleHi || group.title);
   const chapterIndex = book.chapters.indexOf(chapter);
-  const previous = sliceIndex ? [chapter.number, sliceIndex - 1]
-    : chapterIndex > 0 ? [book.chapters[chapterIndex - 1].number, book.chapters[chapterIndex - 1].slices.length - 1] : null;
-  const next = sliceIndex + 1 < chapter.slices.length ? [chapter.number, sliceIndex + 1]
-    : chapterIndex + 1 < book.chapters.length ? [book.chapters[chapterIndex + 1].number, 0] : null;
+  const previous = sliceIndex
+    ? [chapter.number, sliceIndex - 1]
+    : chapterIndex > 0
+      ? [book.chapters[chapterIndex - 1].number, book.chapters[chapterIndex - 1].slices.length - 1]
+      : null;
+  const next =
+    sliceIndex + 1 < chapter.slices.length
+      ? [chapter.number, sliceIndex + 1]
+      : chapterIndex + 1 < book.chapters.length
+        ? [book.chapters[chapterIndex + 1].number, 0]
+        : null;
 
-  return <section className="book-reader">
-    <header className="book-header surface">
-      <span className="book-cover"><BookCopy size={26} aria-hidden="true" /></span>
-      <div><h1>{book.title}</h1><p>{chapterCount} {t('chapters', 'अध्याय')} · {book.pages.length} {t('PDF pages', 'PDF पेज')}</p></div>
-      <span className="book-source">{book.sourceName}</span>
-    </header>
-    {reviewPages.length > 0 && <p className="book-review" role="status">
-      {t('Source comparison pending on PDF pages', 'इन PDF पेजों की मूल प्रति से जाँच बाकी है')} {reviewPages.map((page) => page.number).join(', ')}
-    </p>}
-    <div className="book-workspace">
-      <aside className="book-index surface" aria-label={t('Book navigation', 'किताब नेविगेशन')}>
-        <div className="book-index-search">
-          <Search size={17} aria-hidden="true" />
-          <input type="search" value={query} maxLength={100} aria-label={t('Search this book', 'किताब में खोजें')}
-            placeholder={t('Search this book', 'किताब में खोजें')} onChange={(event) => setQuery(event.target.value)} />
+  return (
+    <section className="book-reader">
+      <header className="book-header surface">
+        <Cover slug={slug} />
+        <div>
+          <h1>{book.title}</h1>
+          <p>
+            {chapterCount} {t('chapters', 'अध्याय')} · {book.pages.length} {t('PDF pages', 'PDF पेज')}
+          </p>
         </div>
-        {results ? <div className="book-results">
-          {results.length ? <p className="book-result-count">{t('Matching sections', 'मिलते सेक्शन')} ({results.length})</p>
-            : <p className="book-result-count">{t('No matching sections', 'कोई सेक्शन नहीं मिला')}</p>}
-          {results.map(({ group, index, slice }) =>
-            <button type="button" className="slice-link" key={group.number + '-' + index} onClick={() => select(group.number, index)}>
-              <span>{sliceTitle(slice)}</span><small>PDF {slice.page}</small>
-            </button>)}
-        </div> : <>
-          <label className="book-chapter-label">{t('Chapter', 'अध्याय')}
-            <select aria-label={t('Chapter', 'अध्याय')} value={chapterNumber}
-              onChange={(event) => select(Number(event.target.value))}>
-              {book.chapters.map((item) =>
-                <option key={item.number} value={item.number}>{item.number ? item.number + '. ' : ''}{chapterTitle(item)}</option>)}
-            </select>
-          </label>
-          <nav aria-label={t('Chapter sections', 'अध्याय के सेक्शन')} className="book-slice-list">
-            {chapter.slices.map((slice, index) =>
-              <button type="button" key={index} className={'slice-link depth-' + slice.depth}
-                aria-current={index === sliceIndex ? 'page' : undefined} onClick={() => select(chapterNumber, index)}>
-                <span>{sliceTitle(slice)}</span><small>{printedPage(slice.page) ?? 'PDF ' + slice.page}</small>
-              </button>)}
-          </nav>
-        </>}
-      </aside>
-      <article className="book-article surface" lang={book.locale || 'hi'}>
-        <header className="book-article-head">
-          <span className="book-chapter-name">{chapter.number ? t('Chapter ', 'अध्याय ') + chapter.number + ' · ' : ''}{chapterTitle(chapter)}</span>
-          <h2>{sliceTitle(current)}</h2>
-          <p>{t('PDF pages', 'PDF पेज')} {numberRange(ownPage.number, Math.max(...pages))}</p>
-        </header>
-        {current.blocks.length === 0 && ownPage.figureOnly && <p className="book-figure-note"><FileText size={18} />
-          {t('This source section is a figure.', 'मूल किताब में यह सेक्शन एक चित्र है।')}</p>}
-        {current.blocks.map((block, index) => {
-          const newPage = index === 0 || current.blocks[index - 1].page !== block.page;
-          return <React.Fragment key={index}>
-            {newPage && <div className="book-page-label">
-              {t('PDF page', 'PDF पेज')} {block.page}
-              {printedPage(block.page) != null && ' · ' + t('Book page ', 'किताब का पेज ') + printedPage(block.page)}
-            </div>}
-            {block.type === 'text' ? <div className="book-text">{block.text}</div>
-              : block.type === 'image' ? <BookImage key={block.mediaId} block={block} t={t} />
-              : <div className="book-table-scroll"><table className="book-table"><tbody>
-                {block.rows.map((row, rowIndex) => <tr key={rowIndex}>
-                  {row.map((cell, cellIndex) => <td key={cellIndex}>{cell}</td>)}
-                </tr>)}
-              </tbody></table></div>}
-          </React.Fragment>;
-        })}
-        {children.length > 0 && <div className="book-child-sections">
-          <h3>{t('Subsections', 'उप-सेक्शन')}</h3>
-          {children.map(({ section, index }) =>
-            <button type="button" className="slice-link" key={index} onClick={() => select(chapterNumber, index)}>
-              <span>{sliceTitle(section)}</span><ChevronRight size={15} aria-hidden="true" />
-            </button>)}
-        </div>}
-        {chapterFigures.length > 0 && <p className="book-figure-note">
-          {t('Figure-only PDF pages in this chapter', 'इस अध्याय में केवल चित्र वाले PDF पेज')} {chapterFigures.map((page) => page.number).join(', ')}
-        </p>}
-        <div className="book-pagination">
-          <button type="button" className="button secondary" disabled={!previous}
-            onClick={() => select(...previous)}><ChevronLeft size={17} />{t('Previous section', 'पिछला सेक्शन')}</button>
-          <button type="button" className="button secondary" disabled={!next}
-            onClick={() => select(...next)}>{t('Next section', 'अगला सेक्शन')}<ChevronRight size={17} /></button>
-        </div>
-      </article>
-    </div>
-  </section>;
+        <span className="book-source">{book.sourceName}</span>
+      </header>
+      {reviewPages.length > 0 && (
+        <p className="book-review" role="status">
+          {t('Source comparison pending on PDF pages', 'इन PDF पेजों की मूल प्रति से जाँच बाकी है')}{' '}
+          {reviewPages.map((page) => page.number).join(', ')}
+        </p>
+      )}
+      <div className="book-workspace">
+        <aside className="book-index surface" aria-label={t('Book navigation', 'किताब नेविगेशन')}>
+          <div className="book-index-search">
+            <Search size={17} aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              maxLength={100}
+              aria-label={t('Search this book', 'किताब में खोजें')}
+              placeholder={t('Search this book', 'किताब में खोजें')}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </div>
+          {results ? (
+            <div className="book-results">
+              {results.length ? (
+                <p className="book-result-count">
+                  {t('Matching sections', 'मिलते सेक्शन')} ({results.length})
+                </p>
+              ) : (
+                <p className="book-result-count">{t('No matching sections', 'कोई सेक्शन नहीं मिला')}</p>
+              )}
+              {results.map(({ group, index, slice }) => (
+                <button
+                  type="button"
+                  className="slice-link"
+                  key={group.number + '-' + index}
+                  onClick={() => select(group.number, index)}
+                >
+                  <span>{sliceTitle(slice)}</span>
+                  <small>PDF {slice.page}</small>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <>
+              <label className="book-chapter-label">
+                {t('Chapter', 'अध्याय')}
+                <select
+                  aria-label={t('Chapter', 'अध्याय')}
+                  value={chapterNumber}
+                  onChange={(event) => select(Number(event.target.value))}
+                >
+                  {book.chapters.map((item) => (
+                    <option key={item.number} value={item.number}>
+                      {item.number ? item.number + '. ' : ''}
+                      {chapterTitle(item)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <nav aria-label={t('Chapter sections', 'अध्याय के सेक्शन')} className="book-slice-list">
+                {chapter.slices.map((slice, index) => (
+                  <button
+                    type="button"
+                    key={index}
+                    className={'slice-link depth-' + slice.depth}
+                    ref={index === sliceIndex ? active : null}
+                    aria-current={index === sliceIndex ? 'page' : undefined}
+                    onClick={() => select(chapterNumber, index)}
+                  >
+                    <span>{sliceTitle(slice)}</span>
+                    <small>{printedPage(slice.page) ?? 'PDF ' + slice.page}</small>
+                  </button>
+                ))}
+              </nav>
+            </>
+          )}
+        </aside>
+        <article ref={article} className="book-article surface" lang={book.locale || 'hi'}>
+          <header className="book-article-head">
+            <span className="book-chapter-name">
+              {chapter.number ? t('Chapter ', 'अध्याय ') + chapter.number + ' · ' : ''}
+              {chapterTitle(chapter)}
+            </span>
+            <h2>{sliceTitle(current)}</h2>
+            {pages.size > 1 && (
+              <p>
+                {t('PDF pages', 'PDF पेज')} {numberRange(ownPage.number, Math.max(...pages))}
+              </p>
+            )}
+          </header>
+          {current.blocks.length === 0 && ownPage.figureOnly && (
+            <p className="book-figure-note">
+              <FileText size={18} />
+              {t('This source section is a figure.', 'मूल किताब में यह सेक्शन एक चित्र है।')}
+            </p>
+          )}
+          {current.blocks.map((block, index) => {
+            const newPage = index === 0 || current.blocks[index - 1].page !== block.page;
+            return (
+              <React.Fragment key={index}>
+                {newPage && (
+                  <div className="book-page-label">
+                    {t('PDF page', 'PDF पेज')} {block.page}
+                    {printedPage(block.page) != null &&
+                      ' · ' + t('Book page ', 'किताब का पेज ') + printedPage(block.page)}
+                  </div>
+                )}
+                {block.type === 'text' ? (
+                  <div className="book-text">{block.text}</div>
+                ) : block.type === 'image' ? (
+                  <BookImage key={block.mediaId} block={block} t={t} />
+                ) : (
+                  <div className="book-table-scroll">
+                    <table className="book-table">
+                      <tbody>
+                        {block.rows.map((row, rowIndex) => (
+                          <tr key={rowIndex}>
+                            {row.map((cell, cellIndex) => (
+                              <td key={cellIndex}>{cell}</td>
+                            ))}
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </React.Fragment>
+            );
+          })}
+          {children.length > 0 && (
+            <div className="book-child-sections">
+              <h3>{t('Subsections', 'उप-सेक्शन')}</h3>
+              {children.map(({ section, index }) => (
+                <button
+                  type="button"
+                  className="slice-link"
+                  key={index}
+                  onClick={() => select(chapterNumber, index)}
+                >
+                  <span>{sliceTitle(section)}</span>
+                  <ChevronRight size={15} aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+          )}
+          {chapterFigures.length > 0 && (
+            <p className="book-figure-note">
+              {t('Figure-only PDF pages in this chapter', 'इस अध्याय में केवल चित्र वाले PDF पेज')}{' '}
+              {chapterFigures.map((page) => page.number).join(', ')}
+            </p>
+          )}
+          <div className="book-pagination">
+            <button
+              type="button"
+              className="button secondary"
+              disabled={!previous}
+              onClick={() => select(...previous)}
+            >
+              <ChevronLeft size={17} />
+              {t('Previous section', 'पिछला सेक्शन')}
+            </button>
+            <button type="button" className="button secondary" disabled={!next} onClick={() => select(...next)}>
+              {t('Next section', 'अगला सेक्शन')}
+              <ChevronRight size={17} />
+            </button>
+          </div>
+        </article>
+      </div>
+    </section>
+  );
 }
 
 function BookImage({ block, t }) {
   const dialog = useRef(null);
   const [zoom, setZoom] = useState(1);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
   const src = '/api/admin/media/' + block.mediaId;
-  return <figure className="book-image">
-    <button className="book-image-preview" type="button" onClick={() => { setZoom(1); dialog.current.showModal(); }}>
-      <img src={src} alt={block.alt} loading="lazy" />
-      <span><ZoomIn size={16} />{t('Zoom diagram', 'चित्र बड़ा करें')}</span>
-    </button>
-    <dialog className="book-image-dialog" ref={dialog} aria-label={block.alt}>
-      <div className="book-image-tools">
-        <label>{t('Zoom', 'ज़ूम')} <input type="range" min="1" max="4" step=".25" value={zoom}
-          onChange={(event) => setZoom(Number(event.target.value))} /></label>
-        <button className="button secondary" type="button" onClick={() => dialog.current.close()}>
-          <X size={16} />{t('Close', 'बंद करें')}
-        </button>
-      </div>
-      <div className="book-image-pan"><img src={src} alt={block.alt} style={{ width: zoom * 100 + '%' }} /></div>
-    </dialog>
-  </figure>;
+  return (
+    <figure className="book-image">
+      <button
+        className="book-image-preview"
+        type="button"
+        disabled={failed}
+        onClick={() => {
+          setZoom(1);
+          dialog.current.showModal();
+        }}
+      >
+        <img
+          src={src}
+          alt={block.alt}
+          loading="lazy"
+          onLoad={() => setLoaded(true)}
+          onError={() => setFailed(true)}
+        />
+        {!loaded && !failed && (
+          <span className="loading" role="status">
+            {t('Loading image…', 'चित्र लोड हो रहा है…')}
+          </span>
+        )}
+        {loaded && (
+          <span className="zoom-label">
+            <ZoomIn size={16} />
+            {t('Zoom diagram', 'चित्र बड़ा करें')}
+          </span>
+        )}
+      </button>
+      {failed && (
+        <span className="notice error" role="alert">
+          {t('Image unavailable', 'चित्र उपलब्ध नहीं है')}
+        </span>
+      )}
+      <dialog className="book-image-dialog" ref={dialog} aria-label={block.alt}>
+        <div className="book-image-tools">
+          <label>
+            {t('Zoom', 'ज़ूम')} {Math.round(zoom * 100)}%{' '}
+            <input
+              type="range"
+              min="1"
+              max="4"
+              step=".25"
+              value={zoom}
+              onChange={(event) => setZoom(Number(event.target.value))}
+            />
+          </label>
+          <button className="button secondary" type="button" onClick={() => dialog.current.close()}>
+            <X size={16} />
+            {t('Close', 'बंद करें')}
+          </button>
+        </div>
+        <div className="book-image-pan">
+          <img src={src} alt={block.alt} style={{ width: zoom * 100 + '%' }} />
+        </div>
+      </dialog>
+    </figure>
+  );
 }

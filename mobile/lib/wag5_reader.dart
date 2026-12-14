@@ -109,9 +109,7 @@ class _Wag5BookScreenState extends State<Wag5BookScreen> {
                               builder: (context, snapshot) {
                                 if (snapshot.connectionState !=
                                     ConnectionState.done) {
-                                  return const Center(
-                                    child: CircularProgressIndicator(),
-                                  );
+                                  return const Center(child: RailLoader());
                                 }
                                 final matches = snapshot.data ?? const [];
                                 if (matches.isEmpty) {
@@ -135,7 +133,7 @@ class _Wag5BookScreenState extends State<Wag5BookScreen> {
                                       ScrollViewKeyboardDismissBehavior.onDrag,
                                   itemCount: matches.length + 1,
                                   separatorBuilder: (_, _) =>
-                                      const Divider(height: 1),
+                                      const SizedBox(height: 9),
                                   itemBuilder: (context, index) => index == 0
                                       ? Padding(
                                           padding: const EdgeInsets.fromLTRB(
@@ -183,7 +181,7 @@ class _BookDownload extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (state.syncingWag5)
-            const CircularProgressIndicator()
+            const RailLoader()
           else
             const Icon(Icons.cloud_download_outlined, size: 34),
           const SizedBox(height: 12),
@@ -235,7 +233,7 @@ class _ChapterList extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
       physics: const AlwaysScrollableScrollPhysics(),
       itemCount: book.chapters.length + 1,
-      separatorBuilder: (_, _) => const Divider(height: 1),
+      separatorBuilder: (_, _) => const SizedBox(height: 9),
       itemBuilder: (context, index) {
         if (index == 0) {
           return Padding(
@@ -289,7 +287,7 @@ class _ChapterScreen extends StatelessWidget {
       child: ListView.separated(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
         itemCount: chapter.slices.length + 1,
-        separatorBuilder: (_, _) => const Divider(height: 1),
+        separatorBuilder: (_, _) => const SizedBox(height: 9),
         itemBuilder: (context, index) {
           if (index == 0) {
             final figures = book.pages
@@ -379,27 +377,27 @@ class _BookHeading extends StatelessWidget {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      decoration: BoxDecoration(
-        color: statusPaper,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: hairline),
-      ),
+      decoration: BoxDecoration(color: headerInk, borderRadius: radius),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: type.labelLarge?.copyWith(color: linkInk)),
+          Text(label, style: type.labelLarge?.copyWith(color: Colors.white70)),
           const SizedBox(height: 6),
           Text(
             title,
             style: type.headlineSmall?.copyWith(
               fontWeight: FontWeight.w800,
-              height: 1.27,
+              height: 1.4,
+              color: Colors.white,
               letterSpacing: 0,
             ),
           ),
           if (detail != null) ...[
             const SizedBox(height: 8),
-            Text(detail!, style: type.bodyMedium?.copyWith(color: linkInk)),
+            Text(
+              detail!,
+              style: type.bodyMedium?.copyWith(color: Colors.white70),
+            ),
           ],
         ],
       ),
@@ -420,29 +418,10 @@ class _BookRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-    contentPadding: const EdgeInsets.symmetric(horizontal: 2, vertical: 5),
-    horizontalTitleGap: 12,
-    leading: Container(
-      width: 38,
-      height: 38,
-      decoration: BoxDecoration(
-        color: statusPaper,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Icon(icon, size: 19, color: linkInk),
-    ),
-    title: Text(
-      title,
-      style: const TextStyle(fontWeight: FontWeight.w700, height: 1.35),
-    ),
-    subtitle: detail == null
-        ? null
-        : Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(detail!, style: const TextStyle(color: linkInk)),
-          ),
-    trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+  Widget build(BuildContext context) => ActionRow(
+    title: title,
+    leading: IconBlock(icon, tone: mint, size: 36),
+    detail: detail,
     onTap: onTap,
   );
 }

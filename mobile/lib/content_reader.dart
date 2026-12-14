@@ -7,8 +7,8 @@ import 'design.dart';
 const readerFont = 'ReaderInter';
 const readerFallback = ['ReaderDevanagari'];
 const readerBodySize = 15.5;
-const readerBodyHeight = 1.5;
-const readerBodyColor = Color(0xFF26333A);
+const readerBodyHeight = 1.6;
+const readerBodyColor = Color(0xff243655);
 const readerInset = EdgeInsets.fromLTRB(18, 18, 18, 30);
 
 const readerBodyText = TextStyle(
@@ -79,14 +79,14 @@ class ContentHeading extends StatelessWidget {
           title,
           style: readerBodyText.copyWith(
             color: headerInk,
-            fontSize: 20.5,
+            fontSize: 22,
             fontWeight: FontWeight.w700,
-            height: 1.26,
+            height: 1.38,
           ),
         ),
       ),
       const SizedBox(height: 10),
-      const SizedBox(width: 44, height: 3, child: ColoredBox(color: amber)),
+      const Divider(height: 1),
     ],
   );
 }
@@ -107,10 +107,7 @@ class ContentCallout extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-    decoration: BoxDecoration(
-      color: statusPaper,
-      borderRadius: BorderRadius.circular(10),
-    ),
+    decoration: BoxDecoration(color: paper, borderRadius: radius),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -172,7 +169,7 @@ class ContentTable extends StatelessWidget {
               ),
             ),
           ClipRRect(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(12),
             child: scrolls
                 ? Scrollbar(
                     notificationPredicate: (notice) =>

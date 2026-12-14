@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_html/flutter_html.dart';
 import 'package:flutter_html_table/flutter_html_table.dart';
 
@@ -42,158 +42,413 @@ void _openArticle(BuildContext context, AppState state, TsdEntry entry) {
   );
 }
 
-class LibraryScreen extends StatelessWidget {
+class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key, required this.state});
   final AppState state;
+  @override
+  State<LibraryScreen> createState() => _LibraryScreenState();
+}
+
+class _LibraryScreenState extends State<LibraryScreen> {
+  int _tab = 0;
+  final _visited = {0};
+  final _searchFocus = FocusNode();
+  @override
+  void dispose() {
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _select(int index) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (index == 1) _searchFocus.requestFocus();
+    setState(() {
+      _tab = index;
+      _visited.add(index);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: handbookAppBar(
-        title: const Row(
+    final state = widget.state;
+    final screens = [
+      _Home(
+        state: state,
+        onSearch: () => _select(1),
+        onBooks: () => _select(2),
+      ),
+      _SearchScreen(state: state, focus: _searchFocus),
+      _BookShelf(state: state),
+      _ProfileScreen(state: state),
+    ];
+    return PopScope(
+      canPop: _tab == 0,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _select(0);
+      },
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        body: IndexedStack(
+          index: _tab,
           children: [
-            RailEmblem(),
-            SizedBox(width: 7),
-            Flexible(
-              child: Text(
-                appName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+            for (final (index, screen) in screens.indexed)
+              TickerMode(
+                enabled: _tab == index,
+                child: _visited.contains(index)
+                    ? screen
+                    : const SizedBox.shrink(),
               ),
-            ),
           ],
         ),
-        actions: [
-          LanguageSwitch(state: state, dark: true),
-          IconButton(
-            tooltip: state.label('Profile', 'प्रोफ़ाइल'),
-            icon: const Icon(Icons.account_circle_outlined),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => _ProfileScreen(state: state),
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: ReaderBody(
-        child: RefreshIndicator(
-          onRefresh: state.refresh,
-          edgeOffset: MediaQuery.paddingOf(context).top,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.zero,
-            children: [
-              if (!state.offline || state.entries.isEmpty)
-                AspectRatio(
-                  aspectRatio: 2.35,
-                  child: Image.asset(
-                    'assets/locomotive-hero.png',
-                    fit: BoxFit.cover,
-                    alignment: const Alignment(0.5, 0.25),
-                    excludeFromSemantics: true,
-                  ),
+        bottomNavigationBar: MediaQuery.viewInsetsOf(context).bottom > 0
+            ? null
+            : DecoratedBox(
+                decoration: const BoxDecoration(
+                  border: Border(top: BorderSide(color: hairline)),
                 ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    _DirectoryHeading(
-                      state.label(
-                        'Electric locomotive TSD',
-                        'इलेक्ट्रिक लोको TSD',
+                child: NavigationBar(
+                  selectedIndex: _tab,
+                  onDestinationSelected: _select,
+                  animationDuration: const Duration(milliseconds: 260),
+                  destinations: [
+                    for (final (label, icon, selected) in [
+                      (
+                        state.label('Home', 'होम'),
+                        Icons.home_outlined,
+                        Icons.home_rounded,
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    Material(
-                      color: statusPaper,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: const BorderSide(color: hairline),
+                      (
+                        state.label('Search', 'खोजें'),
+                        Icons.search_rounded,
+                        Icons.search_rounded,
                       ),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        minTileHeight: 64,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 4,
-                        ),
-                        leading: const Icon(
-                          Icons.search_rounded,
-                          color: ink,
-                          size: 24,
-                        ),
-                        title: Text(
-                          state.label(
-                            'Search by fault code or topic',
-                            'फ़ॉल्ट कोड या विषय खोजें',
-                          ),
-                          style: const TextStyle(
-                            color: ink,
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        subtitle: const FaultCode('F0101 P1'),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (context) => _SearchScreen(state: state),
-                          ),
-                        ),
+                      (
+                        state.label('Books', 'किताबें'),
+                        Icons.auto_stories_outlined,
+                        Icons.auto_stories_rounded,
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: _CacheStatus(state: state),
-                    ),
-                    for (final family in familyIds) ...[
-                      const Divider(height: 1),
-                      _FamilyTile(state: state, family: family),
-                      if (family == 'three-phase') ...[
-                        const Divider(height: 1),
-                        ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                          ),
-                          leading: const Icon(
-                            Icons.menu_book_outlined,
-                            size: 23,
-                            color: ink,
-                          ),
-                          title: Text(
-                            state.label(
-                              'Three Phase Troubleshooting Directory',
-                              'तीन फेज़ दोष निवारण निर्देशिका',
-                            ),
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          trailing: const Icon(
-                            Icons.chevron_right_rounded,
-                            size: 20,
-                          ),
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => _DirectoryMenu(state: state),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                    const Divider(height: 1),
+                      (
+                        state.label('Profile', 'प्रोफ़ाइल'),
+                        Icons.person_outline_rounded,
+                        Icons.person_rounded,
+                      ),
+                    ])
+                      NavigationDestination(
+                        icon: Icon(icon, color: outline),
+                        selectedIcon: Icon(selected, color: linkInk),
+                        label: label,
+                      ),
                   ],
                 ),
               ),
-            ],
+      ),
+    );
+  }
+}
+
+class _Home extends StatelessWidget {
+  const _Home({
+    required this.state,
+    required this.onSearch,
+    required this.onBooks,
+  });
+  final AppState state;
+  final VoidCallback onSearch, onBooks;
+  @override
+  Widget build(BuildContext context) {
+    void open(Widget page) =>
+        Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: darkSystemUi,
+      child: Scaffold(
+        backgroundColor: headerInk,
+        body: SafeArea(
+          bottom: false,
+          child: ColoredBox(
+            color: paper,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: RefreshIndicator(
+                  onRefresh: state.refresh,
+                  child: ListView(
+                    padding: EdgeInsets.zero,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: [
+                      RailHeader(state: state),
+                      Container(
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Color(0xff0a1c3b),
+                              Color(0xff0a1c3b),
+                              paper,
+                              paper,
+                            ],
+                            stops: [0, .45, .45, 1],
+                          ),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        child: Material(
+                          elevation: 5,
+                          shadowColor: const Color(0x33142850),
+                          borderRadius: radius,
+                          color: Colors.white,
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: onSearch,
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: Row(
+                                children: [
+                                  const Icon(
+                                    Icons.search_rounded,
+                                    color: linkInk,
+                                    size: 24,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      state.label(
+                                        'Search by fault code or topic',
+                                        'फ़ॉल्ट कोड या विषय खोजें',
+                                      ),
+                                      style: labelStyle.copyWith(
+                                        color: outline,
+                                        fontWeight: FontWeight.w400,
+                                      ),
+                                    ),
+                                  ),
+                                  const Icon(
+                                    Icons.arrow_forward_rounded,
+                                    color: linkInk,
+                                    size: 20,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    state.label('Locomotives', 'लोकोमोटिव'),
+                                    style: sectionStyle,
+                                  ),
+                                ),
+                                TextButton(
+                                  onPressed: onBooks,
+                                  child: Text(
+                                    state.label('All books', 'सभी किताबें'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            for (final (index, family)
+                                in familyIds.indexed) ...[
+                              ActionRow(
+                                title: familyName(family, state.locale),
+                                leading: IconBlock(
+                                  [
+                                    Icons.bolt_rounded,
+                                    Icons.train_outlined,
+                                    Icons.directions_railway_outlined,
+                                  ][index],
+                                  tone: [linkInk, mint, violet][index],
+                                  size: 46,
+                                ),
+                                detail: state.label(
+                                  [
+                                    'Faults, circuits and manuals',
+                                    'WAG5 and troubleshooting',
+                                    'Electric multiple units',
+                                  ][index],
+                                  [
+                                    'फ़ॉल्ट, सर्किट और पुस्तिकाएँ',
+                                    'WAG5 और दोष निवारण',
+                                    'इलेक्ट्रिक मल्टीपल यूनिट',
+                                  ][index],
+                                ),
+                                onTap: () => open(
+                                  _FamilyScreen(state: state, family: family),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                            ],
+                            const SizedBox(height: 12),
+                            Text(
+                              state.label(
+                                'Three Phase tools',
+                                'तीन फेज़ के टूल',
+                              ),
+                              style: sectionStyle,
+                            ),
+                            const SizedBox(height: 12),
+                            ActionRow(
+                              title: state.label(
+                                'Three Phase Troubleshooting Directory',
+                                'तीन फेज़ दोष निवारण निर्देशिका',
+                              ),
+                              leading: const IconBlock(
+                                Icons.folder_copy_outlined,
+                                tone: coral,
+                              ),
+                              onTap: () => open(_DirectoryMenu(state: state)),
+                            ),
+                            const SizedBox(height: 10),
+                            _NavigationGrid(
+                              children: [
+                                _NavigationTile(
+                                  label: state.label(
+                                    'Search by Fault No.',
+                                    'फ़ॉल्ट नंबर से खोजें',
+                                  ),
+                                  primary: true,
+                                  icon: Icons.tag_rounded,
+                                  onTap: () => open(
+                                    _SearchScreen(
+                                      state: state,
+                                      scope:
+                                          TsdSearchScope.threePhaseFaultNumber,
+                                    ),
+                                  ),
+                                ),
+                                _NavigationTile(
+                                  label: state.label('Quiz', 'क्विज़'),
+                                  icon: Icons.quiz_outlined,
+                                  onTap: () =>
+                                      open(DirectoryQuizScreen(state: state)),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            _CacheStatus(state: state),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       ),
     );
   }
+}
+
+class _BookShelf extends StatelessWidget {
+  const _BookShelf({required this.state});
+  final AppState state;
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: handbookAppBar(
+      title: Padding(
+        padding: const EdgeInsets.only(left: 14),
+        child: Text(state.label('Books', 'किताबें')),
+      ),
+      actions: [
+        LanguageSwitch(state: state),
+        const SizedBox(width: 14),
+      ],
+    ),
+    body: ReaderBody(
+      child: RefreshIndicator(
+        onRefresh: state.refresh,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(vertical: 18),
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              child: Text(
+                familyName('three-phase', state.locale),
+                style: sectionStyle,
+              ),
+            ),
+            for (final book in [
+              IllustratedBook.quickTips,
+              IllustratedBook.hindiManual,
+              IllustratedBook.abb,
+              IllustratedBook.underframe,
+            ])
+              _IllustratedBookLink(state: state, book: book),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 22, 18, 12),
+              child: Text(
+                familyName('conventional', state.locale),
+                style: sectionStyle,
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _wag5Link(context, state),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _wag5Link(BuildContext context, AppState state) => ActionRow(
+  title: 'WAG5 Book',
+  detail: state.label('Hindi source', 'हिंदी मूल'),
+  leading: const _Cover(Icons.train_outlined, headerInk),
+  onTap: () => Navigator.push(
+    context,
+    MaterialPageRoute<void>(builder: (_) => Wag5BookScreen(state: state)),
+  ),
+);
+
+class _Cover extends StatelessWidget {
+  const _Cover(this.icon, this.tone);
+  final IconData icon;
+  final Color tone;
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 48,
+    height: 62,
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color.lerp(tone, Colors.white, .14)!, tone],
+      ),
+      borderRadius: const BorderRadius.horizontal(
+        left: Radius.circular(4),
+        right: Radius.circular(9),
+      ),
+    ),
+    child: Stack(
+      children: [
+        const Positioned(
+          top: 0,
+          bottom: 0,
+          left: 5,
+          child: VerticalDivider(color: Colors.white30, width: 1),
+        ),
+        Center(child: Icon(icon, color: Colors.white, size: 24)),
+        const Positioned(
+          bottom: 7,
+          left: 14,
+          right: 11,
+          child: Divider(height: 1, color: Colors.white60),
+        ),
+      ],
+    ),
+  );
 }
 
 enum _DirectoryPage { home, troubleshooting, manual, search }
@@ -354,13 +609,17 @@ class _DirectoryMenu extends StatelessWidget {
       };
       return Scaffold(
         appBar: handbookAppBar(
-          title: const Text(appName),
+          title: const Text(
+            appName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           actions: [
-            LanguageSwitch(state: state, dark: true),
+            LanguageSwitch(state: state),
             const SizedBox(width: 12),
           ],
         ),
-        body: SafeArea(
+        body: ReaderBody(
           child: RefreshIndicator(
             onRefresh: state.refresh,
             child: ListView(
@@ -457,7 +716,7 @@ class _DirectoryDocuments extends StatelessWidget {
             const SizedBox(width: 12),
           ],
         ),
-        body: SafeArea(
+        body: ReaderBody(
           child: Column(
             children: [
               if (group == 'locations')
@@ -520,25 +779,32 @@ class _IllustratedBookLink extends StatelessWidget {
   final IllustratedBook book;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-    child: _NavigationTile(
-      label: book.title(state.locale),
-      icon: switch (book) {
-        IllustratedBook.abb => Icons.location_on_outlined,
-        IllustratedBook.underframe => Icons.fact_check_outlined,
-        IllustratedBook.quickTips => Icons.bolt_rounded,
-        IllustratedBook.hindiManual => Icons.menu_book_outlined,
-      },
-      compact: true,
-      primary: true,
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => _IllustratedBookScreen(state: state, book: book),
+  Widget build(BuildContext context) {
+    final count = state.entries
+        .where((e) => e.locale == state.locale && e.illustratedBook == book)
+        .length;
+    final (icon, tone) = switch (book) {
+      IllustratedBook.abb => (Icons.location_on_outlined, mint),
+      IllustratedBook.underframe => (Icons.fact_check_outlined, coral),
+      IllustratedBook.quickTips => (Icons.bolt_rounded, linkInk),
+      IllustratedBook.hindiManual => (Icons.auto_stories_outlined, violet),
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: ActionRow(
+        title: book.title(state.locale),
+        leading: _Cover(icon, tone),
+        detail: count == 0
+            ? null
+            : state.label('$count pages · Illustrated', '$count पेज · सचित्र'),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => _IllustratedBookScreen(state: state, book: book),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 List<TsdEntry> _illustratedPages(AppState state, IllustratedBook book) =>
@@ -560,6 +826,13 @@ class _IllustratedBookScreen extends StatefulWidget {
 }
 
 class _IllustratedBookScreenState extends State<_IllustratedBookScreen> {
+  final _input = TextEditingController();
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
   static const _abbGroups = [
     (1, 9, 'Locomotive data', 'लोकोमोटिव डेटा'),
     (10, 13, 'Machine-room layouts', 'मशीन रूम लेआउट'),
@@ -744,9 +1017,13 @@ class _IllustratedBookScreenState extends State<_IllustratedBookScreen> {
       final results = query.isEmpty ? null : _search.find(query, state.locale);
       return Scaffold(
         appBar: handbookAppBar(
-          title: Text(widget.book.title(state.locale)),
+          title: Text(
+            widget.book.title(state.locale),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           actions: [
-            LanguageSwitch(state: state, dark: true),
+            LanguageSwitch(state: state),
             const SizedBox(width: 8),
           ],
         ),
@@ -756,11 +1033,26 @@ class _IllustratedBookScreenState extends State<_IllustratedBookScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
                 child: TextField(
+                  controller: _input,
+                  textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
+                    suffixIcon: query.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: state.label(
+                              'Clear search',
+                              'खोज साफ़ करें',
+                            ),
+                            onPressed: () {
+                              _input.clear();
+                              setState(() => query = '');
+                            },
+                            icon: const Icon(Icons.close_rounded),
+                          ),
                     prefixIcon: const Icon(Icons.search_rounded),
                     hintText: state.label(
-                      'Search parts or codes',
-                      'पार्ट या कोड खोजें',
+                      'Search this book',
+                      'किताब में खोजें',
                     ),
                   ),
                   autocorrect: false,
@@ -777,14 +1069,26 @@ class _IllustratedBookScreenState extends State<_IllustratedBookScreen> {
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
                     children: [
                       if (pages.isEmpty)
-                        _CacheStatus(state: state)
+                        if (state.syncing ||
+                            state.offline ||
+                            state.entries.isEmpty)
+                          _CacheStatus(state: state)
+                        else
+                          Center(
+                            child: Text(
+                              state.label(
+                                'This book has no pages yet.',
+                                'इस किताब में अभी कोई पेज नहीं है।',
+                              ),
+                            ),
+                          )
                       else if (results != null)
                         if (results.isEmpty)
                           ListTile(
                             title: Text(
                               state.label(
-                                'No matching equipment',
-                                'मिलता उपकरण नहीं मिला',
+                                'No matching pages',
+                                'मिलता-जुलता पेज नहीं मिला',
                               ),
                             ),
                           )
@@ -803,39 +1107,60 @@ class _IllustratedBookScreenState extends State<_IllustratedBookScreen> {
                             ),
                           ),
                         ),
-                        if (widget.book.downloadsOnDemand)
-                          ListTile(
-                            leading: const Icon(
-                              Icons.download_outlined,
-                              color: linkInk,
-                            ),
-                            title: Text(
-                              state.label(
-                                'Download book for offline',
-                                'ऑफ़लाइन पढ़ने के लिए किताब डाउनलोड करें',
+                        if (widget.book.downloadsOnDemand) ...[
+                          Material(
+                            color: statusPaper,
+                            borderRadius: radius,
+                            child: ListTile(
+                              shape: const RoundedRectangleBorder(
+                                borderRadius: radius,
                               ),
+                              leading: const Icon(
+                                Icons.download_outlined,
+                                color: linkInk,
+                              ),
+                              title: Text(
+                                state.label(
+                                  'Download book for offline',
+                                  'ऑफ़लाइन पढ़ने के लिए किताब डाउनलोड करें',
+                                ),
+                              ),
+                              subtitle: _downloadProgress == null
+                                  ? (_downloadStatus == null
+                                        ? null
+                                        : Text(_downloadStatus!))
+                                  : Text(
+                                      '$_downloadProgress / ${pages.length}',
+                                    ),
+                              enabled: _downloadProgress == null,
+                              onTap: _downloadBook,
                             ),
-                            subtitle: _downloadProgress == null
-                                ? (_downloadStatus == null
-                                      ? null
-                                      : Text(_downloadStatus!))
-                                : Text('$_downloadProgress / ${pages.length}'),
-                            enabled: _downloadProgress == null,
-                            onTap: _downloadBook,
                           ),
+                          if (_downloadProgress != null)
+                            LinearProgressIndicator(
+                              value: _downloadProgress! / pages.length,
+                            ),
+                        ],
                         for (final (from, to, en, hi) in groups)
-                          ExpansionTile(
-                            key: PageStorageKey(from),
-                            title: Text(state.label(en, hi)),
-                            initiallyExpanded: from == groups[1].$1,
-                            children: [
-                              for (final entry in pages.where(
-                                (entry) =>
-                                    entry.directoryOrder >= from &&
-                                    entry.directoryOrder <= to,
-                              ))
-                                _page(entry),
-                            ],
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: ExpansionTile(
+                              key: PageStorageKey(from),
+                              subtitle: Text(
+                                'PDF  $from–$to',
+                                style: smallStyle,
+                              ),
+                              title: Text(state.label(en, hi)),
+                              initiallyExpanded: from == groups[1].$1,
+                              children: [
+                                for (final entry in pages.where(
+                                  (entry) =>
+                                      entry.directoryOrder >= from &&
+                                      entry.directoryOrder <= to,
+                                ))
+                                  _page(entry),
+                              ],
+                            ),
                           ),
                       ],
                     ],
@@ -873,6 +1198,7 @@ class _IllustratedPageNavigation extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: 16),
       child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
         spacing: 8,
         runSpacing: 6,
         children: [
@@ -881,7 +1207,7 @@ class _IllustratedPageNavigation extends StatelessWidget {
             icon: const Icon(Icons.chevron_left_rounded),
             label: Text(state.label('Previous page', 'पिछला पेज')),
           ),
-          OutlinedButton.icon(
+          FilledButton.icon(
             onPressed: index + 1 < pages.length ? () => open(index + 1) : null,
             icon: const Icon(Icons.chevron_right_rounded),
             iconAlignment: IconAlignment.end,
@@ -896,73 +1222,18 @@ class _IllustratedPageNavigation extends StatelessWidget {
 class _SectionBanner extends StatelessWidget {
   const _SectionBanner(this.title);
   final String title;
-
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(color: headerInk),
-    child: Stack(
-      alignment: Alignment.bottomRight,
-      children: [
-        const SizedBox(
-          width: 155,
-          child: CatenaryStrip(height: 57, dark: true),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(18, 22, 18, 4),
+    child: Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: sectionStyle.copyWith(
+          fontSize: 25,
+          height: 1.3,
+          letterSpacing: -.65,
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 90, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: double.infinity,
-                child: Text(
-                  title,
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    color: paper,
-                    fontWeight: FontWeight.w800,
-                    height: 1.12,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              const SizedBox(
-                width: 64,
-                height: 3,
-                child: ColoredBox(color: amber),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-class _FamilyTile extends StatelessWidget {
-  const _FamilyTile({required this.state, required this.family});
-  final AppState state;
-  final String family;
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    minTileHeight: 54,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-    leading: Icon(
-      switch (family) {
-        'three-phase' => Icons.monitor_heart_outlined,
-        'conventional' => Icons.settings_outlined,
-        _ => Icons.train_outlined,
-      },
-      size: 23,
-      color: ink,
-    ),
-    title: Text(
-      familyName(family, state.locale),
-      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-    ),
-    trailing: const Icon(Icons.chevron_right_rounded, size: 20),
-    onTap: () => Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (context) => _FamilyScreen(state: state, family: family),
       ),
     ),
   );
@@ -1002,7 +1273,10 @@ class _CacheStatus extends StatelessWidget {
       ),
       (_, _, true) => (
         Icons.offline_pin_outlined,
-        state.label('Available offline', 'ऑफ़लाइन उपलब्ध'),
+        state.label(
+          'Catalog saved on this device',
+          'कैटलॉग इस डिवाइस पर सेव है',
+        ),
       ),
       _ => (
         Icons.info_outline,
@@ -1011,14 +1285,16 @@ class _CacheStatus extends StatelessWidget {
     };
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: statusPaper,
-        borderRadius: BorderRadius.circular(8),
+        color: state.offline ? statusPaper : successBg,
+        borderRadius: radius,
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Row(
           children: [
-            Icon(icon, color: ink, size: 18),
+            state.syncing
+                ? const RailLoader(size: 18)
+                : Icon(icon, color: state.offline ? linkInk : mint, size: 18),
             const SizedBox(width: 8),
             Expanded(
               child: Text(label, style: Theme.of(context).textTheme.bodySmall),
@@ -1055,13 +1331,17 @@ class _FamilyScreen extends StatelessWidget {
       );
       return Scaffold(
         appBar: handbookAppBar(
-          title: const Text(appName),
+          title: const Text(
+            appName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           actions: [
-            LanguageSwitch(state: state, dark: true),
+            LanguageSwitch(state: state),
             const SizedBox(width: 12),
           ],
         ),
-        body: SafeArea(
+        body: ReaderBody(
           child: ListView(
             padding: const EdgeInsets.only(bottom: 24),
             children: [
@@ -1069,37 +1349,49 @@ class _FamilyScreen extends StatelessWidget {
               const SizedBox(height: 12),
               if (family == 'conventional')
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                  child: _NavigationTile(
-                    label: 'WAG5 Book',
-                    icon: Icons.menu_book_outlined,
-                    primary: true,
-                    compact: true,
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => Wag5BookScreen(state: state),
-                      ),
-                    ),
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: _wag5Link(context, state),
                 ),
               if (family == 'three-phase')
                 for (final book in IllustratedBook.values.where(
                   (book) => !book.isEquipmentReference,
                 ))
                   _IllustratedBookLink(state: state, book: book),
+              const SizedBox(height: 16),
+              if (family == 'three-phase')
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: _NavigationTile(
+                    label: state.label(
+                      'Search by Fault No.',
+                      'फ़ॉल्ट नंबर से खोजें',
+                    ),
+                    icon: Icons.tag_rounded,
+                    primary: true,
+                    compact: true,
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => _SearchScreen(
+                          state: state,
+                          scope: TsdSearchScope.threePhaseFaultNumber,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               if (state.entries.isEmpty)
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: _CacheStatus(state: state),
                 )
               else
-                for (final (index, section) in sections.indexed)
+                for (final section in sections)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                     child: _NavigationTile(
                       label: sectionName(section, state.locale),
                       icon: _sectionIcon(section),
-                      primary: index == 0 && family != 'conventional',
                       compact: true,
                       onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(
@@ -1166,13 +1458,17 @@ class _DetailedTroubleshootingScreen extends StatelessWidget {
 
       return Scaffold(
         appBar: handbookAppBar(
-          title: const Text(appName),
+          title: const Text(
+            appName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           actions: [
-            LanguageSwitch(state: state, dark: true),
+            LanguageSwitch(state: state),
             const SizedBox(width: 12),
           ],
         ),
-        body: SafeArea(
+        body: ReaderBody(
           child: ListView(
             padding: const EdgeInsets.only(bottom: 24),
             children: [
@@ -1271,52 +1567,55 @@ class _NavigationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: primary ? amber : paper,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: const BorderSide(color: hairline),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: compact
-          ? ListTile(
-              minTileHeight: 52,
-              leading: Icon(icon, size: 24, color: ink),
-              title: Text(
-                label,
-                style: const TextStyle(fontWeight: FontWeight.w700),
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded, size: 20),
-              onTap: onTap,
-            )
-          : InkWell(
-              onTap: onTap,
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 120),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 14,
-                ),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
+    if (compact) {
+      return ActionRow(
+        title: label,
+        leading: IconBlock(icon, tone: primary ? linkInk : mint),
+        onTap: onTap,
+        accent: primary,
+      );
+    }
+    return DecoratedBox(
+      decoration: panel,
+      child: Material(
+        color: primary ? linkInk : Colors.white,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(15),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
                   children: [
-                    Icon(icon, size: 34, color: ink),
-                    const SizedBox(height: 8),
-                    Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: ink,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        height: 1.3,
-                      ),
+                    IconBlock(
+                      icon,
+                      tone: primary ? Colors.white : linkInk,
+                      size: 38,
+                    ),
+                    const Spacer(),
+                    Icon(
+                      Icons.north_east_rounded,
+                      color: primary ? Colors.white70 : outline,
+                      size: 17,
                     ),
                   ],
                 ),
-              ),
+                const SizedBox(height: 14),
+                Text(
+                  label,
+                  style: labelStyle.copyWith(
+                    color: primary ? Colors.white : ink,
+                  ),
+                ),
+              ],
             ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1359,7 +1658,7 @@ class _SectionScreen extends StatelessWidget {
             const SizedBox(width: 12),
           ],
         ),
-        body: SafeArea(
+        body: ReaderBody(
           child: Column(
             children: [
               if (family == 'three-phase' && section == 'equipment')
@@ -1418,7 +1717,7 @@ class _EntryList extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       itemCount: tsdRows + (book == null ? 0 : book.$2.length + 1),
-      separatorBuilder: (context, index) => const Divider(height: 1),
+      separatorBuilder: (context, index) => const SizedBox(height: 9),
       itemBuilder: (context, position) {
         if (book != null && position >= tsdRows) {
           if (position == tsdRows) {
@@ -1444,7 +1743,6 @@ class _EntryList extends StatelessWidget {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const CatenaryStrip(height: 50),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 child: Row(
@@ -1463,42 +1761,37 @@ class _EntryList extends StatelessWidget {
         final details = [
           if (!codeFirst && entry.code.isNotEmpty) entry.code,
           if (showFamily)
-            entry.inDirectory
-                ? state.label('Three Phase Directory', 'तीन फेज़ निर्देशिका')
-                : familyName(entry.family, state.locale),
+            entry.illustratedBook?.title(state.locale) ??
+                (entry.inDirectory
+                    ? state.label(
+                        'Three Phase Directory',
+                        'तीन फेज़ निर्देशिका',
+                      )
+                    : familyName(entry.family, state.locale)),
         ];
-        final tile = ListTile(
-          minTileHeight: 50,
-          tileColor: highlightFirst && index == 0 ? amber : null,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
-          leading: codeFirst || showFamily || groupQuiz
-              ? Icon(
-                  codeFirst
-                      ? Icons.warning_amber_rounded
-                      : entry.quiz != null
-                      ? Icons.help_outline_rounded
-                      : _sectionIcon(entry.section),
-                  color: codeFirst ? const Color(0xFF9D5A10) : ink,
-                )
-              : null,
-          title: codeFirst
-              ? FaultCode(entry.code)
-              : Text(
-                  entry.title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w500,
-                    height: 1.25,
-                  ),
-                ),
-          subtitle: codeFirst
-              ? Text(entry.title)
+        final tile = ActionRow(
+          title: codeFirst && entry.code.isNotEmpty ? entry.code : entry.title,
+          detail: codeFirst && entry.code.isNotEmpty
+              ? entry.title
               : details.isEmpty
               ? null
-              : Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(details.join('  ·  ')),
-                ),
-          trailing: const Icon(Icons.chevron_right_rounded, size: 21),
+              : details.join(' · '),
+          accent: highlightFirst && index == 0,
+          leading: IconBlock(
+            codeFirst
+                ? Icons.tag_rounded
+                : entry.quiz != null
+                ? Icons.quiz_outlined
+                : entry.illustratedBook != null
+                ? Icons.auto_stories_outlined
+                : _sectionIcon(entry.section),
+            tone: codeFirst
+                ? coral
+                : entry.illustratedBook != null
+                ? violet
+                : linkInk,
+            size: 36,
+          ),
           onTap: () => _openArticle(context, state, entry),
         );
         if (groupQuiz &&
@@ -1558,9 +1851,11 @@ class _SearchScreen extends StatefulWidget {
   const _SearchScreen({
     required this.state,
     this.scope = TsdSearchScope.library,
+    this.focus,
   });
   final AppState state;
   final TsdSearchScope scope;
+  final FocusNode? focus;
 
   @override
   State<_SearchScreen> createState() => _SearchScreenState();
@@ -1684,23 +1979,29 @@ class _SearchScreenState extends State<_SearchScreen> {
       }
       return Scaffold(
         appBar: handbookAppBar(
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-              if (widget.scope != TsdSearchScope.library)
-                Text(
-                  familyName('three-phase', state.locale),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w400,
+          title: Padding(
+            padding: EdgeInsets.only(
+              left: widget.scope == TsdSearchScope.library ? 14 : 0,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                if (widget.scope != TsdSearchScope.library &&
+                    MediaQuery.textScalerOf(context).scale(16) < 22)
+                  Text(
+                    familyName('three-phase', state.locale),
+                    style: const TextStyle(
+                      color: outline,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
           actions: [
-            LanguageSwitch(state: state, dark: true),
+            LanguageSwitch(state: state),
             const SizedBox(width: 12),
           ],
         ),
@@ -1711,6 +2012,8 @@ class _SearchScreenState extends State<_SearchScreen> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
                 child: TextField(
+                  autofocus: widget.focus == null,
+                  focusNode: widget.focus,
                   controller: _query,
                   autocorrect: !widget.scope.byNumber,
                   style: widget.scope.byNumber
@@ -1750,7 +2053,51 @@ class _SearchScreenState extends State<_SearchScreen> {
                 Expanded(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-                    child: Text(hint),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(hint, style: smallStyle),
+                        const SizedBox(height: 20),
+                        if (widget.scope == TsdSearchScope.library ||
+                            widget.scope.byNumber) ...[
+                          Text(
+                            state.label('Try a search', 'खोजकर देखें'),
+                            style: sectionStyle,
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              for (final term in [
+                                'F0101 P1',
+                                if (!widget.scope.byNumber) ...[
+                                  'VCB',
+                                  'ABB',
+                                  'WAG5',
+                                ],
+                              ])
+                                ActionChip(
+                                  avatar: const Icon(
+                                    Icons.north_west_rounded,
+                                    color: linkInk,
+                                    size: 16,
+                                  ),
+                                  label: Text(term),
+                                  backgroundColor: Colors.white,
+                                  side: const BorderSide(color: hairline),
+                                  onPressed: () {
+                                    _query.text = term;
+                                    _debounce?.cancel();
+                                    FocusScope.of(context).unfocus();
+                                    setState(() => _term = term);
+                                  },
+                                ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 )
               else
@@ -1761,7 +2108,10 @@ class _SearchScreenState extends State<_SearchScreen> {
                       if (snapshot.connectionState != ConnectionState.done) {
                         return const Align(
                           alignment: Alignment.topCenter,
-                          child: LinearProgressIndicator(),
+                          child: Padding(
+                            padding: EdgeInsets.all(20),
+                            child: RailLoader(),
+                          ),
                         );
                       }
                       final (results, bookMatches) =
@@ -2115,7 +2465,9 @@ class _DiagramImageState extends State<_DiagramImage> {
     future: _bytes,
     builder: (context, snapshot) {
       if (snapshot.connectionState != ConnectionState.done) {
-        return const LinearProgressIndicator();
+        return const Center(
+          child: Padding(padding: EdgeInsets.all(32), child: RailLoader()),
+        );
       }
       final bytes = snapshot.data;
       if (bytes == null) {
@@ -2146,28 +2498,48 @@ class _DiagramImageState extends State<_DiagramImage> {
                   widget.source,
                   alt: widget.alt,
                 ),
-                child: Stack(
-                  children: [
-                    image,
-                    const PositionedDirectional(
-                      end: 8,
-                      top: 8,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          shape: BoxShape.circle,
+                child: Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    borderRadius: radius,
+                    border: Border.all(color: hairline),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      image,
+                      Container(
+                        color: statusPaper,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 11,
                         ),
-                        child: Padding(
-                          padding: EdgeInsets.all(6),
-                          child: Icon(
-                            Icons.zoom_in_rounded,
-                            color: linkInk,
-                            size: 20,
-                          ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.zoom_in_rounded,
+                              color: linkInk,
+                              size: 19,
+                            ),
+                            const SizedBox(width: 7),
+                            Flexible(
+                              child: Text(
+                                widget.state.label(
+                                  'Zoom diagram',
+                                  'चित्र बड़ा करें',
+                                ),
+                                style: labelStyle.copyWith(
+                                  color: linkInk,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             )
@@ -2219,11 +2591,54 @@ class _ProfileScreenState extends State<_ProfileScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: handbookAppBar(title: Text(state.label('Profile', 'प्रोफ़ाइल'))),
-    body: SafeArea(
+    appBar: handbookAppBar(
+      title: Padding(
+        padding: const EdgeInsets.only(left: 14),
+        child: Text(state.label('Profile', 'प्रोफ़ाइल')),
+      ),
+      actions: [
+        LanguageSwitch(state: state),
+        const SizedBox(width: 14),
+      ],
+    ),
+    body: ReaderBody(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
         children: [
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: const BoxDecoration(
+              color: headerInk,
+              borderRadius: radius,
+            ),
+            child: Row(
+              children: [
+                const IconBlock(
+                  Icons.person_rounded,
+                  tone: Colors.white,
+                  size: 50,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (state.session?.account.name.isNotEmpty ?? false)
+                        Text(
+                          state.session!.account.name,
+                          style: sectionStyle.copyWith(color: Colors.white),
+                        ),
+                      Text(
+                        state.session?.account.email ?? '',
+                        style: smallStyle.copyWith(color: Colors.white),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 24),
           Text(
             state.label('Name', 'नाम'),
             style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
@@ -2262,7 +2677,9 @@ class _ProfileScreenState extends State<_ProfileScreen> {
           const SizedBox(height: 28),
           FilledButton(
             onPressed: _busy ? null : _save,
-            child: Text(state.label('Save profile', 'प्रोफ़ाइल सेव करें')),
+            child: _busy
+                ? const RailLoader()
+                : Text(state.label('Save profile', 'प्रोफ़ाइल सेव करें')),
           ),
           if (_status != null)
             Padding(
@@ -2270,9 +2687,11 @@ class _ProfileScreenState extends State<_ProfileScreen> {
               child: Text(_status!),
             ),
           const SizedBox(height: 12),
-          OutlinedButton(
+          TextButton.icon(
+            icon: const Icon(Icons.logout_rounded),
+            style: TextButton.styleFrom(foregroundColor: danger),
             onPressed: _busy ? null : state.logout,
-            child: Text(state.label('Sign out', 'लॉग आउट करें')),
+            label: Text(state.label('Sign out', 'लॉग आउट करें')),
           ),
         ],
       ),
