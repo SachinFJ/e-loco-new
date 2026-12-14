@@ -8,6 +8,7 @@ import 'package:flutter_html_table/flutter_html_table.dart';
 
 import 'content_reader.dart';
 import 'design.dart';
+import 'diagram_viewer.dart';
 import 'directory_quiz.dart';
 import 'state.dart';
 import 'tsd.dart';
@@ -1859,51 +1860,21 @@ class _ScrollableArticleTable extends TableHtmlExtension {
   }
 }
 
-void _showDiagram(BuildContext context, AppState state, String source) {
+void _showDiagram(
+  BuildContext context,
+  AppState state,
+  String source, {
+  String alt = '',
+}) {
   Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (context) => Scaffold(
-        appBar: handbookAppBar(title: Text(state.label('Diagram', 'आरेख'))),
-        body: SafeArea(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(10),
-                child: ColoredBox(
-                  color: statusPaper,
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.open_in_full_rounded, size: 17),
-                        const SizedBox(width: 8),
-                        Text(
-                          state.label(
-                            'Pinch to zoom',
-                            'ज़ूम के लिए दो उँगलियाँ फैलाएँ',
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-              Expanded(
-                child: Center(
-                  child: InteractiveViewer(
-                    maxScale: 8,
-                    child: _DiagramImage(
-                      state: state,
-                      source: source,
-                      alt: '',
-                      zoom: false,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+      builder: (_) => DiagramViewer(
+        locale: state.locale,
+        image: _DiagramImage(
+          state: state,
+          source: source,
+          alt: alt,
+          zoom: false,
         ),
       ),
     ),
@@ -1955,9 +1926,42 @@ class _DiagramImageState extends State<_DiagramImage> {
         ),
       );
       return widget.zoom
-          ? InkWell(
-              onTap: () => _showDiagram(context, widget.state, widget.source),
-              child: image,
+          ? Tooltip(
+              message: widget.state.label(
+                'Open zoomable diagram',
+                'ज़ूम वाला चित्र खोलें',
+              ),
+              child: InkWell(
+                onTap: () => _showDiagram(
+                  context,
+                  widget.state,
+                  widget.source,
+                  alt: widget.alt,
+                ),
+                child: Stack(
+                  children: [
+                    image,
+                    const PositionedDirectional(
+                      end: 8,
+                      top: 8,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Padding(
+                          padding: EdgeInsets.all(6),
+                          child: Icon(
+                            Icons.zoom_in_rounded,
+                            color: linkInk,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             )
           : image;
     },
