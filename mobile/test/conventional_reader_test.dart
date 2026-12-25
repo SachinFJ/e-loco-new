@@ -13,8 +13,9 @@ void main() {
     'Private conventional edition includes 54 searchable topics and offline drawings',
     () async {
       final manifest = await AssetManifest.loadFromAssetBundle(rootBundle);
-      if (!manifest.listAssets().contains('assets/conventional/entries.json'))
+      if (!manifest.listAssets().contains('assets/conventional/entries.json')) {
         return;
+      }
       final repo = TsdRepository(AppApi());
       final catalog = await repo.withBundledGuide([]);
       final entries = catalog.entries
