@@ -22,7 +22,9 @@ class _ManualChapterState extends State<_ManualChapter> {
   AppState get state => widget.state;
   bool get isGuide =>
       widget.selected.illustratedBook == IllustratedBook.mcbReset;
-  int get number => widget.parts.first.manualChapter ?? 1;
+  bool get traffic => widget.selected.trafficChapter != null;
+  int get number =>
+      widget.selected.trafficChapter ?? widget.parts.first.manualChapter ?? 1;
   final _blocks = <dom.Element>[];
   final _sections = <int>[];
   final _matches = <int>[];
@@ -139,7 +141,7 @@ class _ManualChapterState extends State<_ManualChapter> {
         point[1]!,
         point[2]!,
         _size,
-        emphasizeTerm: number == 2,
+        emphasizeTerm: !traffic && number == 2,
       );
     }
     return _articleBody(context, state, block.outerHtml);
@@ -147,10 +149,16 @@ class _ManualChapterState extends State<_ManualChapter> {
 
   Widget _navigation() {
     final t = state.label;
-    final entries = _illustratedPages(state, widget.selected.illustratedBook!);
+    final entries = traffic
+        ? _trafficChapters(state)
+        : _illustratedPages(state, widget.selected.illustratedBook!);
     Widget? button(int delta) {
       final next = entries
-          .where((e) => e.manualChapter == number + delta)
+          .where(
+            (e) =>
+                (traffic ? e.trafficChapter : e.manualChapter) ==
+                number + delta,
+          )
           .firstOrNull;
       if (next == null) return null;
       return TextButton.icon(
@@ -198,6 +206,8 @@ class _ManualChapterState extends State<_ManualChapter> {
           title: widget.parts.first.source,
           contextLabel: isGuide
               ? familyName('three-phase', state.locale)
+              : traffic && number == 35
+              ? t('Appendix', 'परिशिष्ट')
               : t('Chapter $number', 'अध्याय $number'),
         ),
       );
@@ -225,9 +235,11 @@ class _ManualChapterState extends State<_ManualChapter> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: contentAppBar(
-        title: widget.selected.illustratedBook!.title(state.locale),
+        title: traffic
+            ? familyName('traffic', state.locale)
+            : widget.selected.illustratedBook!.title(state.locale),
         actions: [
-          if (isGuide) LanguageSwitch(state: state),
+          if (isGuide || traffic) LanguageSwitch(state: state),
           if (_sections.isNotEmpty)
             IconButton(
               onPressed: _contents,
@@ -304,6 +316,22 @@ class _ManualChapterState extends State<_ManualChapter> {
                 ),
               ),
             ),
+            if (traffic)
+              Container(
+                width: double.infinity,
+                color: statusPaper,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
+                ),
+                child: Text(
+                  t(
+                    'Hindi training notes · 2012 · Check current rules before use',
+                    'प्रशिक्षण नोट्स · 2012 · उपयोग से पहले वर्तमान नियम जाँचें',
+                  ),
+                  style: smallStyle,
+                ),
+              ),
           ],
         ),
       ),

@@ -18,7 +18,11 @@ void main() {
       final repo = TsdRepository(AppApi());
       final assets = await AssetManifest.loadFromAssetBundle(rootBundle);
       final hasGuide = assets.listAssets().contains('assets/mcb/entries.json');
-      final local = await repo.withBundledGuide([]);
+      final all = await repo.withBundledGuide([]);
+      final guide = all.entries
+          .where((e) => e.illustratedBook == IllustratedBook.mcbReset)
+          .toList();
+      final local = (entries: guide, search: TsdSearch(guide));
       if (!hasGuide) {
         expect(local.entries, isEmpty);
         return;
@@ -50,7 +54,12 @@ void main() {
       final merged = await repo.withBundledGuide([
         {'id': raw.first['id'], 'value': jsonEncode(raw.first)},
       ]);
-      expect(merged.entries, hasLength(2));
+      expect(
+        merged.entries.where(
+          (e) => e.illustratedBook == IllustratedBook.mcbReset,
+        ),
+        hasLength(2),
+      );
       expect(merged.entries.first.title, 'Synced guide');
     },
   );

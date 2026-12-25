@@ -19,6 +19,7 @@ import 'wag5_reader.dart';
 
 part 'topic_reader.dart';
 part 'chapter_reader.dart';
+part 'traffic_reader.dart';
 
 IconData _sectionIcon(String section) => switch (section) {
   'quick' => Icons.handyman_outlined,
@@ -296,7 +297,9 @@ class _Home extends StatelessWidget {
                               ),
                               const SizedBox(height: 10),
                             ],
-                            const SizedBox(height: 12),
+                            const SizedBox(height: 10),
+                            _TrafficLink(state: state),
+                            const SizedBox(height: 22),
                             Text(
                               state.label(
                                 'Three Phase tools',
@@ -406,6 +409,10 @@ class _BookShelf extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: _wag5Link(context, state),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 22, 16, 8),
+              child: _TrafficLink(state: state),
             ),
           ],
         ),
@@ -2311,7 +2318,9 @@ class ArticleScreen extends StatelessWidget {
                         : state.locale),
           )
           .firstOrNull;
-      if (entry != null && entry.illustratedBook == IllustratedBook.mcbReset) {
+      if (entry != null &&
+          (entry.illustratedBook == IllustratedBook.mcbReset ||
+              entry.trafficChapter != null)) {
         return _ManualChapter(
           key: ValueKey(entry.id),
           state: state,

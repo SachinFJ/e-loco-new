@@ -150,8 +150,8 @@ def compose(src):
     for i,(start,_,hi,en) in enumerate(OUTLINE,1):
         to=203 if i==len(OUTLINE) else OUTLINE[i][0]-(not OUTLINE[i][1])
         topic=dict(title=en,titleHi=hi,depth=1,page=start,blocks=[],
-                   keywords='Traffic Ref Hindi Notes यातायात ट्रैफिक ZRTI Bhusawal '+(
-                       'सिग्नल सिगनल' if i in (2,3) else 'ACF D/L S/L' if i in (17,18) else ''))
+                   keywords='Traffic Ref Hindi Notes यातायात ट्रैफिक ZRTI Bhusawal'+(
+                       ' सिग्नल सिगनल' if i in (2,3) else ' ACF D/L S/L' if i in (17,18) else ''))
         chapters.append({'number':i,'title':en,'titleHi':hi,'from':1 if i==1 else start,'to':to,'slices':[topic]})
     # The first three pages are the printed index. Replaced in the reader by
     # the navigable outline, kept in full in the archive.
@@ -245,6 +245,11 @@ def compose(src):
         b=first['blocks'][k]
         b['text']=b['text'][len(term):].strip()
         first['blocks'].insert(k,dict(type='text',page=b['page'],text=term.rstrip(' -').replace('-',' · '),role='heading'))
+    # Keep the danda with its word when reflowing on narrow screens.
+    for c in chapters:
+        for block in c['slices'][0]['blocks']:
+            if block['type']=='text' and block.get('role')!='chapter':
+                block['text']=re.sub(r' +(?=।)', '', block['text']).replace(' ·  ', ' · ')
     book=dict(title='Traffic · Hindi Reference Notes',sourceName=src.name,sourceHash=EDITION,
               format='topics',locale='hi',pages=index['pages'],chapters=chapters)
     (ROOT/'book.json').write_text(json.dumps(book,ensure_ascii=False),encoding='utf8')

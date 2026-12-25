@@ -58,7 +58,22 @@ const headers={cookie};
 let authorization;
 try{
   const existing=await request(manifest,{headers},true);
-  if(existing&&!stage&&!isDeepStrictEqual((await existing.json()).book,book))throw Error('Remote book differs. Review before replacing.');
+  let update=false;
+  if(existing&&!stage){
+    const remote=(await existing.json()).book;
+    if(!isDeepStrictEqual(remote,book)){
+      // Only permit reflow of punctuation in an otherwise identical book.
+      if(publish&&process.argv.includes('--spacing')){
+        for(const chapter of remote.chapters)for(const block of chapter.slices[0].blocks){
+          if(block.type==='text'&&block.role!=='chapter'){
+            block.text=block.text.replace(/ +(?=।)/g,'').replaceAll(' ·  ',' · ');
+          }
+        }
+        update=isDeepStrictEqual(remote,book);
+      }
+      if(!update)throw Error('Remote book differs. Review before replacing.');
+    }
+  }
   let done=0;
   // After a complete --stage readback, the transactional import also checks
   // every reference against MySQL. Avoid sending the archive a second time.
@@ -76,7 +91,7 @@ try{
     }
   }));
   if(!stage){
-    if(!existing&&publish)await request(manifest,{method:'PUT',headers:{cookie,...json},body:JSON.stringify(book)});
+    if((!existing||update)&&publish)await request(manifest,{method:'PUT',headers:{cookie,...json},body:JSON.stringify(book)});
     if(!isDeepStrictEqual((await (await request(manifest,{headers})).json()).book,book))throw Error('Remote manifest mismatch');
     authorization='Bearer '+(await (await login('app')).json()).token;
     const snapshot=await (await request('/tsd/snapshot',{headers:{authorization}})).json();

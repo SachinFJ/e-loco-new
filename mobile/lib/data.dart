@@ -211,7 +211,11 @@ class TsdRepository {
   late final _assets = AssetManifest.loadFromAssetBundle(rootBundle).then(
     (manifest) => manifest
         .listAssets()
-        .where((name) => name.startsWith('assets/mcb/'))
+        .where(
+          (name) =>
+              name.startsWith('assets/mcb/') ||
+              name.startsWith('assets/traffic/'),
+        )
         .toSet(),
   );
   Future<Database>? _database;
@@ -298,9 +302,12 @@ class TsdRepository {
   Future<({List<TsdEntry> entries, TsdSearch search})> withBundledGuide(
     List<Map<String, Object?>> rows,
   ) async {
-    const file = 'assets/mcb/entries.json';
-    if (!(await _assets).contains(file)) return compute(_decodeEntries, rows);
-    final bundled = jsonDecode(await rootBundle.loadString(file)) as List;
+    final bundled = <dynamic>[];
+    for (final file in (await _assets).where(
+      (path) => path.endsWith('/entries.json'),
+    )) {
+      bundled.addAll(jsonDecode(await rootBundle.loadString(file)) as List);
+    }
     final ids = rows.map((row) => row['id']).toSet();
     return compute(_decodeEntries, [
       ...rows,
@@ -323,8 +330,11 @@ class TsdRepository {
   }
 
   Future<Uint8List?> media(String id, {String? token}) async {
-    final file = 'assets/mcb/$id.jpg';
-    if ((await _assets).contains(file)) {
+    final assets = await _assets;
+    final file = assets.contains('assets/traffic/$id.jpg')
+        ? 'assets/traffic/$id.jpg'
+        : 'assets/mcb/$id.jpg';
+    if (assets.contains(file)) {
       final data = await rootBundle.load(file);
       return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
     }
@@ -416,7 +426,11 @@ class TsdRepository {
       standardMedia
           .intersection(mediaIds)
           .difference(localMedia)
-          .where((id) => !assets.contains('assets/mcb/$id.jpg')),
+          .where(
+            (id) =>
+                !assets.contains('assets/mcb/$id.jpg') &&
+                !assets.contains('assets/traffic/$id.jpg'),
+          ),
     );
 
     await db.transaction((transaction) async {

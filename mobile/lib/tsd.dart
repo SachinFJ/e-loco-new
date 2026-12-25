@@ -48,6 +48,10 @@ class TsdEntry {
   final int directoryOrder;
   final DirectoryQuizQuestion? quiz;
   bool get inDirectory => directoryGroup.isNotEmpty;
+  int? get trafficChapter =>
+      family == 'traffic' && articleKey.startsWith('traffic-hindi-notes-topic-')
+      ? int.tryParse(articleKey.split('-').reversed.elementAt(1))
+      : null;
   IllustratedBook? get illustratedBook =>
       IllustratedBook.fromArticleKey(articleKey);
   String? get topicChapter =>
@@ -189,6 +193,7 @@ const sectionIds = [
 ];
 
 String familyName(String id, String locale) => switch (id) {
+  'traffic' => localized(locale, 'Traffic', 'ट्रैफिक'),
   'three-phase' => localized(locale, 'Three Phase', 'तीन फेज़'),
   'conventional' => localized(locale, 'Conventional', 'कन्वेंशनल'),
   'emu-memu' => 'EMU / MEMU',
