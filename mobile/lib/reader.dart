@@ -20,6 +20,7 @@ import 'wag5_reader.dart';
 part 'topic_reader.dart';
 part 'chapter_reader.dart';
 part 'traffic_reader.dart';
+part 'conventional_reader.dart';
 
 IconData _sectionIcon(String section) => switch (section) {
   'quick' => Icons.handyman_outlined,
@@ -408,7 +409,7 @@ class _BookShelf extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: _wag5Link(context, state),
+              child: _conventionalBooks(context, state),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 22, 16, 8),
@@ -1401,6 +1402,7 @@ class _FamilyScreen extends StatelessWidget {
         (entry) =>
             !entry.inDirectory &&
             entry.family == family &&
+            entry.conventionalChapter == null &&
             entry.locale == state.locale,
       );
       final sections = sectionIds.where(
@@ -1427,7 +1429,7 @@ class _FamilyScreen extends StatelessWidget {
               if (family == 'conventional')
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: _wag5Link(context, state),
+                  child: _conventionalBooks(context, state),
                 ),
               if (family == 'three-phase')
                 for (final book in IllustratedBook.values.where(
@@ -2320,7 +2322,8 @@ class ArticleScreen extends StatelessWidget {
           .firstOrNull;
       if (entry != null &&
           (entry.illustratedBook == IllustratedBook.mcbReset ||
-              entry.trafficChapter != null)) {
+              entry.trafficChapter != null ||
+              entry.conventionalChapter != null)) {
         return _ManualChapter(
           key: ValueKey(entry.id),
           state: state,

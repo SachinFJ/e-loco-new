@@ -23,6 +23,8 @@ class _ManualChapterState extends State<_ManualChapter> {
   bool get isGuide =>
       widget.selected.illustratedBook == IllustratedBook.mcbReset;
   bool get traffic => widget.selected.trafficChapter != null;
+  bool get ac => widget.selected.conventionalChapter != null;
+  String get heading => ac ? widget.selected.title : widget.parts.first.source;
   int get number =>
       widget.selected.trafficChapter ?? widget.parts.first.manualChapter ?? 1;
   final _blocks = <dom.Element>[];
@@ -108,7 +110,7 @@ class _ManualChapterState extends State<_ManualChapter> {
           shrinkWrap: true,
           children: [
             ListTile(
-              title: Text(widget.parts.first.source, style: sectionStyle),
+              title: Text(heading, style: sectionStyle),
               leading: const Icon(Icons.vertical_align_top),
               onTap: () => Navigator.pop(context, 0),
             ),
@@ -119,7 +121,11 @@ class _ManualChapterState extends State<_ManualChapter> {
               ),
             ListTile(
               leading: const Icon(Icons.vertical_align_bottom),
-              title: Text(t('End of chapter', 'अध्याय का अंत')),
+              title: Text(
+                ac
+                    ? t('End of topic', 'विषय का अंत')
+                    : t('End of chapter', 'अध्याय का अंत'),
+              ),
               onTap: () => Navigator.pop(context, _blocks.length),
             ),
           ],
@@ -149,17 +155,26 @@ class _ManualChapterState extends State<_ManualChapter> {
 
   Widget _navigation() {
     final t = state.label;
-    final entries = traffic
+    final entries = ac
+        ? _acTopics(state)
+        : traffic
         ? _trafficChapters(state)
         : _illustratedPages(state, widget.selected.illustratedBook!);
     Widget? button(int delta) {
-      final next = entries
-          .where(
-            (e) =>
-                (traffic ? e.trafficChapter : e.manualChapter) ==
-                number + delta,
-          )
-          .firstOrNull;
+      final pos =
+          entries.indexWhere(
+            (e) => e.articleKey == widget.selected.articleKey,
+          ) +
+          delta;
+      final next = ac
+          ? (pos >= 0 && pos < entries.length ? entries[pos] : null)
+          : entries
+                .where(
+                  (e) =>
+                      (traffic ? e.trafficChapter : e.manualChapter) ==
+                      number + delta,
+                )
+                .firstOrNull;
       if (next == null) return null;
       return TextButton.icon(
         onPressed: () => Navigator.pushReplacement(
@@ -174,7 +189,11 @@ class _ManualChapterState extends State<_ManualChapter> {
         ),
         iconAlignment: delta < 0 ? IconAlignment.start : IconAlignment.end,
         label: Text(
-          delta < 0
+          ac
+              ? (delta < 0
+                    ? t('Previous topic', 'पिछला विषय')
+                    : t('Next topic', 'अगला विषय'))
+              : delta < 0
               ? t('Previous chapter', 'पिछला अध्याय')
               : t('Next chapter', 'अगला अध्याय'),
         ),
@@ -191,7 +210,11 @@ class _ManualChapterState extends State<_ManualChapter> {
         TextButton.icon(
           onPressed: () => Navigator.maybePop(context),
           icon: const Icon(Icons.close_rounded),
-          label: Text(t('Close chapter', 'अध्याय बंद करें')),
+          label: Text(
+            ac
+                ? t('Close topic', 'विषय बंद करें')
+                : t('Close chapter', 'अध्याय बंद करें'),
+          ),
         ),
       ],
     );
@@ -203,8 +226,10 @@ class _ManualChapterState extends State<_ManualChapter> {
       return Padding(
         padding: chapterHeadingInset,
         child: ContentHeading(
-          title: widget.parts.first.source,
-          contextLabel: isGuide
+          title: heading,
+          contextLabel: ac
+              ? widget.selected.source
+              : isGuide
               ? familyName('three-phase', state.locale)
               : traffic && number == 35
               ? t('Appendix', 'परिशिष्ट')
@@ -235,11 +260,13 @@ class _ManualChapterState extends State<_ManualChapter> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: contentAppBar(
-        title: traffic
+        title: ac
+            ? _acTitle
+            : traffic
             ? familyName('traffic', state.locale)
             : widget.selected.illustratedBook!.title(state.locale),
         actions: [
-          if (isGuide || traffic) LanguageSwitch(state: state),
+          if (isGuide || traffic || ac) LanguageSwitch(state: state),
           if (_sections.isNotEmpty)
             IconButton(
               onPressed: _contents,
@@ -316,7 +343,7 @@ class _ManualChapterState extends State<_ManualChapter> {
                 ),
               ),
             ),
-            if (traffic)
+            if (traffic || ac)
               Container(
                 width: double.infinity,
                 color: statusPaper,
@@ -325,10 +352,15 @@ class _ManualChapterState extends State<_ManualChapter> {
                   vertical: 6,
                 ),
                 child: Text(
-                  t(
-                    'Hindi training notes · 2012 · Check current rules before use',
-                    'प्रशिक्षण नोट्स · 2012 · उपयोग से पहले वर्तमान नियम जाँचें',
-                  ),
+                  ac
+                      ? t(
+                          'Training reference · Check current instructions before use',
+                          'प्रशिक्षण संदर्भ · उपयोग से पहले वर्तमान निर्देश जाँचें',
+                        )
+                      : t(
+                          'Hindi training notes · 2012 · Check current rules before use',
+                          'प्रशिक्षण नोट्स · 2012 · उपयोग से पहले वर्तमान नियम जाँचें',
+                        ),
                   style: smallStyle,
                 ),
               ),

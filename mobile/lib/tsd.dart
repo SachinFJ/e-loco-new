@@ -48,6 +48,10 @@ class TsdEntry {
   final int directoryOrder;
   final DirectoryQuizQuestion? quiz;
   bool get inDirectory => directoryGroup.isNotEmpty;
+  static final _acKey = RegExp(r'^conventional-ac-tsd-topic-(\d{2})-\d{3}$');
+  int? get conventionalChapter => family == 'conventional'
+      ? int.tryParse(_acKey.firstMatch(articleKey)?.group(1) ?? '')
+      : null;
   int? get trafficChapter =>
       family == 'traffic' && articleKey.startsWith('traffic-hindi-notes-topic-')
       ? int.tryParse(articleKey.split('-').reversed.elementAt(1))

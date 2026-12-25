@@ -205,17 +205,26 @@ class LocalSession {
 }
 
 class TsdRepository {
+  static const _guides = [
+    'assets/mcb/',
+    'assets/traffic/',
+    'assets/conventional/',
+  ];
+  String? _bundledImage(Set<String> assets, String id) {
+    for (final dir in _guides) {
+      final file = '$dir$id.jpg';
+      if (assets.contains(file)) return file;
+    }
+    return null;
+  }
+
   TsdRepository(this.api);
 
   final AppApi api;
   late final _assets = AssetManifest.loadFromAssetBundle(rootBundle).then(
     (manifest) => manifest
         .listAssets()
-        .where(
-          (name) =>
-              name.startsWith('assets/mcb/') ||
-              name.startsWith('assets/traffic/'),
-        )
+        .where((name) => _guides.any(name.startsWith))
         .toSet(),
   );
   Future<Database>? _database;
@@ -331,10 +340,8 @@ class TsdRepository {
 
   Future<Uint8List?> media(String id, {String? token}) async {
     final assets = await _assets;
-    final file = assets.contains('assets/traffic/$id.jpg')
-        ? 'assets/traffic/$id.jpg'
-        : 'assets/mcb/$id.jpg';
-    if (assets.contains(file)) {
+    final file = _bundledImage(assets, id);
+    if (file != null) {
       final data = await rootBundle.load(file);
       return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
     }
@@ -426,11 +433,7 @@ class TsdRepository {
       standardMedia
           .intersection(mediaIds)
           .difference(localMedia)
-          .where(
-            (id) =>
-                !assets.contains('assets/mcb/$id.jpg') &&
-                !assets.contains('assets/traffic/$id.jpg'),
-          ),
+          .where((id) => _bundledImage(assets, id) == null),
     );
 
     await db.transaction((transaction) async {
