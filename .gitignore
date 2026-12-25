@@ -9,6 +9,8 @@ data/*.sql.gz
 data/book-slices/
 mobile/assets/mcb/*.jpg
 mobile/assets/mcb/entries.json
+mobile/assets/traffic/*.jpg
+mobile/assets/traffic/entries.json
 mobile/build/
 *.apk
 __pycache__/

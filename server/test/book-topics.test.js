@@ -1,10 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mcbGuide, topicEntries, validTopicBook } from '../src/book-topics.js';
+import { mcbGuide, trafficBook, topicEntries, validTopicBook } from '../src/book-topics.js';
 const a = 'a'.repeat(64),
   b = 'b'.repeat(64),
   c = 'c'.repeat(64);
 const spec = { prefix: 'three-phase-hindi-manual-', section: 'instructions' };
+test('Traffic is independent of locomotive directories and keeps table text searchable', () => {
+  const book = {
+    sourceName: 'traffic.pdf',
+    pages: Array(203).fill({sourceMediaId:a}),
+    chapters: Array.from({length:35}, (_,i) => ({
+      number:i+1, title:'Signals', titleHi:'सिगनल', slices:[{
+        title:'Signals', titleHi:'सिगनल', page:i+1,
+        blocks:[
+          {type:'text',text:'परिभाषा',page:i+1},
+          {type:'image',mediaId:b,alt:'Table',page:i+1},
+          {type:'text',role:'chapter',text:'Code in grid',page:i+1},
+        ],
+      }],
+    })),
+  };
+  assert.equal(validTopicBook(book, trafficBook),true);
+  const rows=topicEntries(book,trafficBook);
+  assert.equal(new Set(rows.map(row=>row.id)).size,70);
+  assert.ok(rows.every(row=>row.family==='traffic' && row.directoryGroup==='' && row.section==='reference'));
+  assert.match(rows[0].searchText,/Code in grid/);
+  assert.doesNotMatch(rows[0].html,/Code in grid|PDF/);
+  assert.equal(rows[1].title,'सिगनल');
+  book.chapters.pop();
+  assert.equal(validTopicBook(book,trafficBook),false);
+});
 test('MCB guide keeps a single bilingual reading order with all seven illustrated sections', () => {
   const blocks = Array.from({ length: 7 }, (_, i) => i + 2).flatMap((page) => [
     { type: 'text', role: 'heading', page, text: 'Heading ' + page, textHi: 'शीर्षक ' + page },

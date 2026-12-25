@@ -1,4 +1,4 @@
-import { mcbGuide, topicEntries, validTopicBook } from './book-topics.js';
+import { mcbGuide, trafficBook, topicEntries, validTopicBook } from './book-topics.js';
 import express from 'express';
 import { z } from 'zod';
 import { requireSession } from './auth.js';
@@ -18,6 +18,7 @@ const cell = z.string().max(12000);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const illustratedBooks = new Map([
   [mcbGuide.slug, mcbGuide],
+  [trafficBook.slug, trafficBook],
   ['abb-locations', { prefix: 'abb-location-', source: 'ABB Data & Equipment Locations · ZRTI Bhusawal' }],
   ['underframe-checking', { prefix: 'underframe-checking-', source: 'Underframe Checking of Electric Locos' }],
   ['three-phase-quick-tips', { prefix: 'three-phase-quick-tips-', source: 'Quick Bits & Instructions for 3-Phase Locos', section: 'quick' }],
@@ -60,12 +61,14 @@ export const document = z.object({
   })).min(1).max(500),
 });
 
-export function validCoverage(book) {
+export function validCoverage(book, key) {
   if (!book.pages.every((page, index) => page.number === index + 1)) return false;
   const seen = new Set();
   for (const [index, chapter] of book.chapters.entries()) {
     const nextPage = index ? book.chapters[index - 1].to + 1 : 1;
-    if (chapter.from !== nextPage || chapter.to < chapter.from || chapter.to > book.pages.length) return false;
+    const shared = key === trafficBook.slug && index > 0 && chapter.from === nextPage - 1 &&
+      [27, 39, 97, 185, 201].includes(chapter.from);
+    if ((!shared && chapter.from !== nextPage) || chapter.to < chapter.from || chapter.to > book.pages.length) return false;
     if (index && chapter.number <= book.chapters[index - 1].number) return false;
     let previousPage = chapter.from;
     for (const section of chapter.slices) {
@@ -150,7 +153,7 @@ function illustratedEntries(book, { prefix, source, section: catalogSection }) {
 books.put('/:slug', express.json({ limit: '8mb' }), async (req, res) => {
   const key = slug.safeParse(req.params.slug);
   const input = document.safeParse(req.body);
-  if (!key.success || !input.success || !validCoverage(input.data)) {
+  if (!key.success || !input.success || !validCoverage(input.data, key.data)) {
     return res.status(400).json({ error: 'invalid_book_slice' });
   }
   const book = input.data;
@@ -159,7 +162,7 @@ books.put('/:slug', express.json({ limit: '8mb' }), async (req, res) => {
   const images = [...new Set(sections.flatMap((section) =>
     section.blocks.filter((item) => item.type === 'image').map((item) => item.mediaId)))];
   const topics = book.format === 'topics';
-  if ((!topics && illustrated === mcbGuide) || (topics && !validTopicBook(book, illustrated))) {
+  if ((!topics && [mcbGuide,trafficBook].includes(illustrated)) || (topics && !validTopicBook(book, illustrated))) {
     return res.status(400).json({error:'invalid_topic_book'});
   }
   if (topics) images.push(...new Set(book.pages.map(page=>page.sourceMediaId).filter(id=>!images.includes(id))));

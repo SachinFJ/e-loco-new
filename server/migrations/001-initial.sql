@@ -19,7 +19,7 @@ CREATE TABLE IF NOT EXISTS tsd_entries (
   id VARCHAR(160) COLLATE utf8mb4_bin PRIMARY KEY,
   article_key VARCHAR(160) COLLATE utf8mb4_bin NOT NULL,
   locale ENUM('en', 'hi') NOT NULL,
-  family ENUM('three-phase', 'conventional', 'emu-memu') NOT NULL,
+  family ENUM('three-phase', 'conventional', 'emu-memu','traffic') NOT NULL,
   section ENUM('quick', 'faults', 'equipment', 'circuits', 'brakes', 'instructions', 'reference') NOT NULL,
   title VARCHAR(350) NOT NULL,
   fault_code VARCHAR(40) NOT NULL DEFAULT '',

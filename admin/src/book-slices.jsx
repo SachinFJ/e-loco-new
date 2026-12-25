@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Zap,
   ToggleRight,
+  TrafficCone,
   TrainFront,
   MapPin,
   ClipboardCheck,
@@ -17,6 +18,7 @@ import {
 import './book-slices.css';
 
 const covers = {
+  'traffic-hindi-notes': TrafficCone,
   'three-phase-mcb-reset': ToggleRight,
   'three-phase-quick-tips': Zap,
   'three-phase-hindi-manual': BookOpen,
@@ -40,9 +42,9 @@ function numberRange(from, to) {
   return from === to ? String(from) : from + '–' + to;
 }
 
-export function BookSlices({ t, run }) {
+export function BookSlices({ t, run, traffic = false }) {
   const [shelf, setShelf] = useState(null);
-  const [selected, setSelected] = useState(null);
+  const [selected, setSelected] = useState(traffic ? 'traffic-hindi-notes' : null);
   const [book, setBook] = useState(null);
   const [error, setError] = useState(false);
 
@@ -70,7 +72,7 @@ export function BookSlices({ t, run }) {
 
   return (
     <>
-      {selected && (
+      {selected && !traffic && (
         <button className="button back-button" type="button" onClick={() => open(null)}>
           <ArrowLeft size={17} />
           {t('Book Slice', 'पुस्तक संग्रह')}
@@ -158,7 +160,8 @@ function BookReader({ slug, book, t }) {
   }, [chapter]);
   const manual = slug === 'three-phase-hindi-manual' && topics;
   const guide = slug === 'three-phase-mcb-reset' && topics;
-  const reading = guide || (manual && chapterNumber >= 1 && chapterNumber <= 16 && chapter.slices.length === 1);
+  const traffic = slug === 'traffic-hindi-notes';
+  const reading = guide || traffic || (manual && chapterNumber >= 1 && chapterNumber <= 16 && chapter.slices.length === 1);
   const headings = reading
     ? current.blocks.flatMap((block, index) => (block.role === 'heading' ? [{ block, index }] : []))
     : [];
@@ -242,7 +245,7 @@ function BookReader({ slug, book, t }) {
         <div>
           <h1>{book.title}</h1>
           <p>
-            {manual ? (
+            {traffic ? t('34 chapters · Abbreviations · Hindi training notes (2012)', '34 अध्याय · संक्षिप्त शब्द · हिंदी प्रशिक्षण नोट्स (2012)') : manual ? (
               t('16 chapters · Fault directory', '16 अध्याय · दोष निवारण निर्देशिका')
             ) : (
               <>
@@ -305,7 +308,7 @@ function BookReader({ slug, book, t }) {
                 >
                   {book.chapters.map((item) => (
                     <option key={item.number} value={item.number}>
-                      {item.number ? item.number + '. ' : ''}
+                      {traffic && item.number === 35 ? t('Appendix · ', 'परिशिष्ट · ') : item.number ? item.number + '. ' : ''}
                       {chapterTitle(item)}
                     </option>
                   ))}
@@ -330,7 +333,7 @@ function BookReader({ slug, book, t }) {
                 </label>
               )}
               <nav aria-label={t('Chapter sections', 'अध्याय के सेक्शन')} className="book-slice-list">
-                {reading
+                {reading && headings.length > 0
                   ? headings.map(({ block, index }) => (
                       <button
                         className="slice-link"
@@ -365,13 +368,14 @@ function BookReader({ slug, book, t }) {
         <article ref={article} className="book-article surface" lang={guide ? t('en', 'hi') : book.locale || 'hi'}>
           <header className="book-article-head">
             <span className="book-chapter-name">
-              {chapter.number ? t('Chapter ', 'अध्याय ') + chapter.number + (reading ? '' : ' · ') : ''}
+              {traffic && chapter.number === 35 ? t('Appendix', 'परिशिष्ट') : chapter.number ? t('Chapter ', 'अध्याय ') + chapter.number + (reading ? '' : ' · ') : ''}
               {!reading && chapterTitle(chapter)}
             </span>
             <h2>
               {current.code && <span className="reader-code">{current.code}</span>}
               {current.code ? sliceTitle(current).replace(current.code + ' · ', '') : sliceTitle(current)}
             </h2>
+            {traffic && <p>{t('Hindi training notes from 2012. Check current rules before use.', '2012 के प्रशिक्षण नोट्स। उपयोग से पहले वर्तमान नियम जाँचें।')}</p>}
             {topics && !reading && (
               <p>
                 {t('Topic', 'विषय')} {sliceIndex + 1} / {chapter.slices.length} ·{' '}
@@ -441,7 +445,7 @@ function BookReader({ slug, book, t }) {
               </React.Fragment>
             );
           })}
-          {topics && !manual && !guide && (
+          {topics && !manual && !guide && !traffic && (
             <SourcePages key={chapterNumber + '-' + sliceIndex} pages={pages} book={book} t={t} />
           )}
           {children.length > 0 && (

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { load } from 'cheerio';
 import sanitizeHtml from 'sanitize-html';
 
-export const families = ['three-phase', 'conventional', 'emu-memu'];
+export const families = ['three-phase', 'conventional', 'emu-memu', 'traffic'];
 export const sections = ['quick', 'faults', 'equipment', 'circuits', 'brakes', 'instructions', 'reference'];
 export const mediaId = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const mediaPath = /^media\/[0-9a-f]{64}$/;

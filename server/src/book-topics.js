@@ -1,5 +1,12 @@
 import { cleanContent, searchableText } from './content.js';
 
+export const trafficBook = {
+  slug: 'traffic-hindi-notes',
+  prefix: 'traffic-hindi-notes-',
+  family: 'traffic',
+  section: 'reference',
+};
+
 export const mcbGuide = {
   slug: 'three-phase-mcb-reset',
   prefix: 'three-phase-mcb-reset-',
@@ -48,6 +55,12 @@ function render(block, locale, previous) {
 
 export function validTopicBook(book, spec) {
   if (!spec?.section || !book.pages.every((page) => page.sourceMediaId)) return false;
+  if (spec.prefix === trafficBook.prefix) {
+    return book.pages.length === 203 && book.chapters.length === 35 &&
+      book.chapters.every((chapter,i) => chapter.number === i+1 && chapter.titleHi &&
+        chapter.slices.length === 1 && chapter.slices[0].titleHi &&
+        chapter.slices[0].blocks.some(b => b.type === 'text' && !b.role));
+  }
   if (spec.prefix === mcbGuide.prefix) {
     const [chapter] = book.chapters;
     const topic = chapter?.slices[0];
@@ -110,7 +123,7 @@ export function topicEntries(book, spec) {
           );
         });
         const html = cleanContent(
-          spec.section === 'instructions'
+          spec.section === 'instructions' || spec.family === 'traffic'
             ? content
             : content +
                 '<hr><h4>' +
@@ -123,15 +136,15 @@ export function topicEntries(book, spec) {
           id: key + '-' + locale + '.html',
           articleKey: key,
           locale,
-          family: 'three-phase',
+          family: spec.family ?? 'three-phase',
           section: spec.section,
           title,
           code: topic.code ?? '',
           html,
           source: chapterName,
           sourceFile: book.sourceName,
-          directoryGroup: 'instructions',
-          directoryOrder: topic.page,
+          directoryGroup: spec.family === 'traffic' ? '' : 'instructions',
+          directoryOrder: spec.family === 'traffic' ? 0 : topic.page,
           searchText: [
             topic.title,
             topic.titleHi,

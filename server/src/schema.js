@@ -15,6 +15,14 @@ export async function migrateSchema() {
         await client.query(statement);
       }
     }
+    // Older catalogs use an enum. Append at the end so the stored locomotive
+    // values retain their ordinal positions. Never narrow an unfamiliar enum.
+    const [[family]] = await client.query("SHOW COLUMNS FROM tsd_entries LIKE 'family'");
+    if (family.Type === "enum('three-phase','conventional','emu-memu')") {
+      await client.query(
+        "ALTER TABLE tsd_entries MODIFY family ENUM('three-phase','conventional','emu-memu','traffic') NOT NULL",
+      );
+    }
   } finally {
     try {
       await client.execute('SELECT RELEASE_LOCK(?)', [lockName]);

@@ -26,6 +26,7 @@ import {
   RotateCcw,
   Zap,
   TramFront,
+  TrafficCone,
 } from 'lucide-react';
 import locomotive from '../../mobile/assets/sunrise.png';
 import mark from '../../mobile/assets/mark.png';
@@ -34,6 +35,7 @@ import './style.css';
 
 const appName = 'Electric Loco TSD';
 const families = {
+  traffic: { label: ['Traffic', 'ट्रैफिक'], icon: TrafficCone },
   'three-phase': { label: ['Three Phase', 'तीन फेज़'], icon: Zap },
   conventional: { label: ['Conventional', 'कन्वेंशनल'], icon: TrainFront },
   'emu-memu': { label: ['EMU / MEMU', 'EMU / MEMU'], icon: TramFront },
@@ -374,11 +376,11 @@ function Workspace({ t, run, user, error: sessionError, changeLanguage, signOut 
     });
   }
 
-  function openBooks() {
+  function openBooks(target = true) {
     leave(() => {
       setDirty(false);
       setSelected(null);
-      setShowBooks(true);
+      setShowBooks(target);
       window.scrollTo({ top: 0 });
     });
   }
@@ -393,7 +395,7 @@ function Workspace({ t, run, user, error: sessionError, changeLanguage, signOut 
   }
 
   const location = showBooks
-    ? t('Book Slice', 'पुस्तक संग्रह')
+    ? showBooks === 'traffic' ? t('Traffic', 'ट्रैफिक') : t('Book Slice', 'पुस्तक संग्रह')
     : selected
       ? t('Edit topic', 'विषय संपादित करें')
       : filters.kind === 'quiz'
@@ -429,11 +431,14 @@ function Workspace({ t, run, user, error: sessionError, changeLanguage, signOut 
         >
           {t('Quiz bank', 'क्विज़ संग्रह')}
         </NavButton>
-        <NavButton active={showBooks} icon={BookCopy} onClick={openBooks}>
+        <NavButton active={showBooks === true} icon={BookCopy} onClick={() => openBooks()}>
           {t('Book Slice', 'पुस्तक संग्रह')}
         </NavButton>
+        <NavButton active={showBooks === 'traffic'} icon={TrafficCone} onClick={() => openBooks('traffic')}>
+          {t('Traffic', 'ट्रैफिक')}
+        </NavButton>
         <span className="nav-label">{t('Locomotive types', 'लोको के प्रकार')}</span>
-        {Object.entries(families).map(([key, family]) => (
+        {Object.entries(families).filter(([key]) => key !== 'traffic').map(([key, family]) => (
           <NavButton
             key={key}
             active={!showBooks && filters.kind === 'topic' && filters.family === key}
@@ -526,7 +531,7 @@ function Workspace({ t, run, user, error: sessionError, changeLanguage, signOut 
             </p>
           )}
           {showBooks ? (
-            <BookSlices t={t} run={run} />
+            <BookSlices key={String(showBooks)} t={t} run={run} traffic={showBooks === 'traffic'} />
           ) : selected ? (
             <Editor
               key={selected}

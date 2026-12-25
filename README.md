@@ -67,6 +67,19 @@ The private `data/book-slices/three-phase-mcb-reset/` directory contains `book.j
 
 After deploying the server, set `EMAIL` and `PASSWORD` in the process environment for an authorised admin. Run `node tools/three_phase/mcb.mjs --publish` to upload and check the guide or use `--verify-live` to compare without importing. The importer stops if a different guide already exists.
 
+### Traffic reference notes
+
+Traffic is separate from the locomotive directories. The 2012 Hindi edition has 34 chapters plus an appendix, with English and Hindi navigation. Use the private original PDF with PyMuPDF to rebuild the chapter document and private Android assets from the repository root.
+
+```powershell
+python tools/traffic/build.py "V:/LOCO TSD HUB/loco app books/Traffic Ref Hindi Notes.pdf" --render
+node tools/traffic/publish.mjs --bundle
+```
+
+The extractor checks the edition hash and the nonspace glyphs on each page. It uses physical page and baseline positions at shared chapter boundaries. Search includes the table text. Only the 28 inline figures and the chapter text go into the reading bundle. Keep the 203 source page renders and extracted document private.
+
+After server deployment, run `node tools/traffic/publish.mjs --publish` with the same admin environment as the MCB importer. This verifies media before publication and checks the returned document and catalog. For a staged upload, first run `--stage` and then `--publish --staged` only after every media record has been verified. To check an existing deployment use `--verify-live`.
+
 ## Catalog coverage
 
 The reference is *Indian Railways e-Locos TSD v1.1*. Import normalizes headings, lists, tables, and diagram links while preserving technical wording, values, and step order. Browse, search, and article views use the selected language. The source contains the Three Phase, Conventional, and EMU/MEMU library, with WAG-9 within Three Phase. A dedicated WAG-12 catalog needs its own source. For operating procedures, use the applicable official TSD.
