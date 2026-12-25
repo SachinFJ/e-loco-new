@@ -20,7 +20,9 @@ class _ManualChapter extends StatefulWidget {
 
 class _ManualChapterState extends State<_ManualChapter> {
   AppState get state => widget.state;
-  int get number => widget.parts.first.manualChapter!;
+  bool get isGuide =>
+      widget.selected.illustratedBook == IllustratedBook.mcbReset;
+  int get number => widget.parts.first.manualChapter ?? 1;
   final _blocks = <dom.Element>[];
   final _sections = <int>[];
   final _matches = <int>[];
@@ -145,7 +147,7 @@ class _ManualChapterState extends State<_ManualChapter> {
 
   Widget _navigation() {
     final t = state.label;
-    final entries = _illustratedPages(state, IllustratedBook.hindiManual);
+    final entries = _illustratedPages(state, widget.selected.illustratedBook!);
     Widget? button(int delta) {
       final next = entries
           .where((e) => e.manualChapter == number + delta)
@@ -194,7 +196,9 @@ class _ManualChapterState extends State<_ManualChapter> {
         padding: chapterHeadingInset,
         child: ContentHeading(
           title: widget.parts.first.source,
-          contextLabel: t('Chapter $number', 'अध्याय $number'),
+          contextLabel: isGuide
+              ? familyName('three-phase', state.locale)
+              : t('Chapter $number', 'अध्याय $number'),
         ),
       );
     }
@@ -221,8 +225,9 @@ class _ManualChapterState extends State<_ManualChapter> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: contentAppBar(
-        title: IllustratedBook.hindiManual.title(state.locale),
+        title: widget.selected.illustratedBook!.title(state.locale),
         actions: [
+          if (isGuide) LanguageSwitch(state: state),
           if (_sections.isNotEmpty)
             IconButton(
               onPressed: _contents,

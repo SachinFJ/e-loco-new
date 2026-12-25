@@ -93,13 +93,14 @@ enum IllustratedBook {
     'three-phase-hindi-manual-',
     'Three Phase Hindi Manual',
     'तीन फेज़ हिंदी पुस्तिका',
-  );
+  ),
+  mcbReset('three-phase-mcb-reset-', 'MCB Reset', 'MCB रीसेट');
 
   const IllustratedBook(this.articlePrefix, this.en, this.hi);
   final String articlePrefix, en, hi;
 
   bool get isEquipmentReference => this == abb || this == underframe;
-  bool get downloadsOnDemand => !isEquipmentReference;
+  bool get downloadsOnDemand => !isEquipmentReference && this != mcbReset;
 
   String title(String locale) => localized(locale, en, hi);
 

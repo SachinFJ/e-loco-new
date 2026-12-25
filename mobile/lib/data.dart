@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data' show BytesBuilder;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show AssetManifest, rootBundle;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as path;
@@ -207,6 +208,12 @@ class TsdRepository {
   TsdRepository(this.api);
 
   final AppApi api;
+  late final _assets = AssetManifest.loadFromAssetBundle(rootBundle).then(
+    (manifest) => manifest
+        .listAssets()
+        .where((name) => name.startsWith('assets/mcb/'))
+        .toSet(),
+  );
   Future<Database>? _database;
   Future<Database> get _db => _database ??= _open();
 
@@ -282,8 +289,24 @@ class TsdRepository {
   }
 
   Future<({List<TsdEntry> entries, TsdSearch search})> catalog() async {
-    final rows = await (await _db).query('entries', columns: ['value']);
-    return compute(_decodeEntries, rows);
+    final rows = await (await _db).query('entries', columns: ['id', 'value']);
+    return withBundledGuide(rows);
+  }
+
+  // SQLite is authoritative after a sync. An older catalog can still use
+  // the private release bundle without duplicating the guide in search.
+  Future<({List<TsdEntry> entries, TsdSearch search})> withBundledGuide(
+    List<Map<String, Object?>> rows,
+  ) async {
+    const file = 'assets/mcb/entries.json';
+    if (!(await _assets).contains(file)) return compute(_decodeEntries, rows);
+    final bundled = jsonDecode(await rootBundle.loadString(file)) as List;
+    final ids = rows.map((row) => row['id']).toSet();
+    return compute(_decodeEntries, [
+      ...rows,
+      for (final entry in bundled)
+        if (!ids.contains(entry['id'])) {'value': jsonEncode(entry)},
+    ]);
   }
 
   static ({List<TsdEntry> entries, TsdSearch search}) _decodeEntries(
@@ -300,6 +323,11 @@ class TsdRepository {
   }
 
   Future<Uint8List?> media(String id, {String? token}) async {
+    final file = 'assets/mcb/$id.jpg';
+    if ((await _assets).contains(file)) {
+      final data = await rootBundle.load(file);
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    }
     final db = await _db;
     final rows = await db.query(
       'media',
@@ -371,6 +399,7 @@ class TsdRepository {
         .cast<String>()
         .toSet();
     final localMedia = await _cachedMediaIds(db);
+    final assets = await _assets;
     final entries = (snapshot['entries'] as List<dynamic>)
         .cast<Map<String, dynamic>>();
     final standardMedia = <String>{};
@@ -384,7 +413,10 @@ class TsdRepository {
     await _downloadMissing(
       db,
       token,
-      standardMedia.intersection(mediaIds).difference(localMedia),
+      standardMedia
+          .intersection(mediaIds)
+          .difference(localMedia)
+          .where((id) => !assets.contains('assets/mcb/$id.jpg')),
     );
 
     await db.transaction((transaction) async {

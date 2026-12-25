@@ -391,6 +391,7 @@ class _BookShelf extends StatelessWidget {
             for (final book in [
               IllustratedBook.quickTips,
               IllustratedBook.hindiManual,
+              IllustratedBook.mcbReset,
               IllustratedBook.abb,
               IllustratedBook.underframe,
             ])
@@ -550,12 +551,17 @@ class _DirectoryMenu extends StatelessWidget {
           'संचालन पुस्तिका',
           [
             for (final book in IllustratedBook.values.where(
-              (book) => !book.isEquipmentReference,
+              (book) =>
+                  !book.isEquipmentReference &&
+                  (book != IllustratedBook.mcbReset ||
+                      _illustratedPages(state, book).isNotEmpty),
             ))
               tile(
                 book.en,
                 book.hi,
-                book == IllustratedBook.quickTips
+                book == IllustratedBook.mcbReset
+                    ? Icons.toggle_on_outlined
+                    : book == IllustratedBook.quickTips
                     ? Icons.bolt_rounded
                     : Icons.menu_book_outlined,
                 _IllustratedBookScreen(state: state, book: book),
@@ -793,6 +799,9 @@ class _IllustratedBookLink extends StatelessWidget {
   Widget build(BuildContext context) {
     final items = _illustratedPages(state, book);
     final count = items.length;
+    if (book == IllustratedBook.mcbReset && count == 0) {
+      return const SizedBox.shrink();
+    }
     final topics = items.firstOrNull?.isBookTopic == true;
     final chapters = items
         .map((e) => e.manualChapter)
@@ -804,6 +813,7 @@ class _IllustratedBookLink extends StatelessWidget {
       IllustratedBook.underframe => (Icons.fact_check_outlined, coral),
       IllustratedBook.quickTips => (Icons.bolt_rounded, linkInk),
       IllustratedBook.hindiManual => (Icons.auto_stories_outlined, violet),
+      IllustratedBook.mcbReset => (Icons.toggle_on_outlined, mint),
     };
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -812,6 +822,11 @@ class _IllustratedBookLink extends StatelessWidget {
         leading: _Cover(icon, tone),
         detail: count == 0
             ? null
+            : book == IllustratedBook.mcbReset
+            ? state.label(
+                'Circuit breakers · Illustrated guide',
+                'सर्किट ब्रेकर · सचित्र गाइड',
+              )
             : chapters > 0
             ? state.label(
                 '$chapters chapters · Fault directory',
@@ -1036,6 +1051,9 @@ class _IllustratedBookScreenState extends State<_IllustratedBookScreen> {
         _search = TsdSearch(_pages);
       }
       final pages = _pages;
+      if (widget.book == IllustratedBook.mcbReset && pages.isNotEmpty) {
+        return ArticleScreen(state: state, selected: pages.first);
+      }
       if (pages.any((e) => e.isBookTopic)) {
         return _TopicLibrary(
           state: state,
@@ -1053,6 +1071,7 @@ class _IllustratedBookScreenState extends State<_IllustratedBookScreen> {
         IllustratedBook.underframe => _underframeGroups,
         IllustratedBook.quickTips => _quickTipsGroups,
         IllustratedBook.hindiManual => _hindiManualGroups,
+        IllustratedBook.mcbReset => const <(int, int, String, String)>[],
       };
       final results = query.isEmpty ? null : _search.find(query, state.locale);
       return Scaffold(
@@ -2292,6 +2311,15 @@ class ArticleScreen extends StatelessWidget {
                         : state.locale),
           )
           .firstOrNull;
+      if (entry != null && entry.illustratedBook == IllustratedBook.mcbReset) {
+        return _ManualChapter(
+          key: ValueKey(entry.id),
+          state: state,
+          parts: [entry],
+          selected: entry,
+          query: query,
+        );
+      }
       if (selected.manualChapter != null) {
         final parts = _illustratedPages(state, IllustratedBook.hindiManual)
             .where((item) => item.manualChapter == selected.manualChapter)

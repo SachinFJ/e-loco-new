@@ -42,7 +42,11 @@ void main() {
 
       await tap('All books', 'सभी किताबें');
       for (final book in IllustratedBook.values) {
-        expect(find.text(book.title(locale)), findsOneWidget);
+        // The single-article guide only appears after its text is available.
+        expect(
+          find.text(book.title(locale)),
+          book == IllustratedBook.mcbReset ? findsNothing : findsOneWidget,
+        );
       }
       await tap('Profile', 'प्रोफ़ाइल');
       expect(find.text('CMS ID'), findsOneWidget);
