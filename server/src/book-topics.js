@@ -1,5 +1,11 @@
 import { cleanContent, searchableText } from './content.js';
 
+export const mcbGuide = {
+  slug: 'three-phase-mcb-reset',
+  prefix: 'three-phase-mcb-reset-',
+  section: 'instructions',
+};
+
 const labels = {
   message: ['Fault message', 'फ़ॉल्ट संदेश'],
   lamp: ['Indications', 'संकेतक बत्तियाँ'],
@@ -11,7 +17,10 @@ const escape = (s) =>
   s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
 function render(block, locale, previous) {
-  if (block.type === 'image') return '<img src="media/' + block.mediaId + '" alt="' + escape(block.alt) + '">';
+  if (block.type === 'image') {
+    const alt = locale === 'hi' ? block.altHi ?? block.alt : block.alt;
+    return '<img src="media/' + block.mediaId + '" alt="' + escape(alt) + '">';
+  }
   if (block.type === 'table') {
     return (
       '<table>' +
@@ -21,7 +30,7 @@ function render(block, locale, previous) {
       '</table>'
     );
   }
-  const value = escape(block.text);
+  const value = escape(locale === 'hi' ? block.textHi ?? block.text : block.text);
   if (block.role === 'chapter') return '';
   if (block.role === 'heading' || block.role === 'subheading') {
     const tag = block.role === 'heading' ? 'h3' : 'h4';
@@ -39,6 +48,18 @@ function render(block, locale, previous) {
 
 export function validTopicBook(book, spec) {
   if (!spec?.section || !book.pages.every((page) => page.sourceMediaId)) return false;
+  if (spec.prefix === mcbGuide.prefix) {
+    const [chapter] = book.chapters;
+    const topic = chapter?.slices[0];
+    if (book.pages.length !== 9 || book.chapters.length !== 1 || chapter.number !== 1 ||
+        chapter.slices.length !== 1 || !chapter.titleHi || !topic.titleHi) return false;
+    const blocks = topic.blocks;
+    return blocks.every((b) => b.type === 'image' ? b.altHi : b.type === 'text' && b.textHi && b.text.trim()) &&
+      [2, 3, 4, 5, 6, 7, 8].every((page) =>
+        blocks.some((b) => b.page === page && b.role === 'heading') &&
+        blocks.some((b) => b.page === page && b.type === 'text' && (!b.role || b.role === 'subheading')) &&
+        blocks.some((b) => b.page === page && b.type === 'image'));
+  }
   const expected = spec.section === 'quick' ? [59, 7, 1] : [299, 19, 0];
   return (
     book.pages.length === expected[0] &&
@@ -72,7 +93,7 @@ export function topicEntries(book, spec) {
         const title = hi ? topic.titleHi : topic.title;
         const chapterName = hi ? chapter.titleHi : chapter.title;
         const fragments = topic.blocks.filter(
-          (b) => !(b.role === 'heading' && b.text.replace(/[ :-]+$/, '') === title),
+          (b) => !(b.role === 'heading' && (hi ? b.textHi ?? b.text : b.text).replace(/[ :-]+$/, '') === title),
         );
         const content = (fragments.length ? fragments : topic.blocks)
           .map((b, i, blocks) => render(b, locale, blocks[i - 1]))
@@ -117,6 +138,8 @@ export function topicEntries(book, spec) {
             chapter.title,
             chapter.titleHi,
             topic.keywords,
+            ...topic.blocks.filter((b) => b.textHi || b.altHi)
+              .map((b) => hi ? b.text || b.alt : b.textHi || b.altHi),
             ...topic.blocks.filter((b) => b.role === 'chapter').map((b) => b.text),
             searchableText(html),
           ]

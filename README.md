@@ -61,6 +61,12 @@ Underframe Checking of Electric Locos uses the same workflow. Publish its manife
 
 Publish Three Phase Quick Tips and Three Phase Hindi Manual at `PUT /api/admin/book-slices/three-phase-quick-tips` and `PUT /api/admin/book-slices/three-phase-hindi-manual`. Both are available in Book Slice and directly under Three Phase. The app syncs their search indexes, saves opened page images locally, and offers a full-book offline download. The Hindi manual uses its original page images for reading and a separate index for Hindi phrases, chapter names, and fault codes.
 
+### Three Phase MCB Reset
+
+The private `data/book-slices/three-phase-mcb-reset/` directory contains `book.json` and `media/<sha256>.jpg`. The bilingual guide has seven headings in one article, eleven inline figures and nine archived source pages. Run `node tools/three_phase/mcb.mjs --bundle` before building the Android release to include the offline reading copy. The app prefers synced entries and matches figures by content hash. Builds without these private assets receive the guide through normal catalog sync.
+
+After deploying the server, set `EMAIL` and `PASSWORD` in the process environment for an authorised admin. Run `node tools/three_phase/mcb.mjs --publish` to upload and check the guide or use `--verify-live` to compare without importing. The importer stops if a different guide already exists.
+
 ## Catalog coverage
 
 The reference is *Indian Railways e-Locos TSD v1.1*. Import normalizes headings, lists, tables, and diagram links while preserving technical wording, values, and step order. Browse, search, and article views use the selected language. The source contains the Three Phase, Conventional, and EMU/MEMU library, with WAG-9 within Three Phase. A dedicated WAG-12 catalog needs its own source. For operating procedures, use the applicable official TSD.

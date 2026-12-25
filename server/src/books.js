@@ -1,4 +1,4 @@
-import { topicEntries, validTopicBook } from './book-topics.js';
+import { mcbGuide, topicEntries, validTopicBook } from './book-topics.js';
 import express from 'express';
 import { z } from 'zod';
 import { requireSession } from './auth.js';
@@ -17,15 +17,16 @@ const title = z.string().trim().min(1).max(350);
 const cell = z.string().max(12000);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const illustratedBooks = new Map([
+  [mcbGuide.slug, mcbGuide],
   ['abb-locations', { prefix: 'abb-location-', source: 'ABB Data & Equipment Locations · ZRTI Bhusawal' }],
   ['underframe-checking', { prefix: 'underframe-checking-', source: 'Underframe Checking of Electric Locos' }],
   ['three-phase-quick-tips', { prefix: 'three-phase-quick-tips-', source: 'Quick Bits & Instructions for 3-Phase Locos', section: 'quick' }],
   ['three-phase-hindi-manual', { prefix: 'three-phase-hindi-manual-', source: 'Three Phase Hindi Manual · Central Railway', section: 'instructions' }],
 ]);
 const block = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('text'), page: pageNumber, text: z.string().min(1).max(60000), role: z.enum(['heading','subheading','chapter','system','caption','message','lamp','effect','action']).optional() }),
+  z.object({ type: z.literal('text'), page: pageNumber, text: z.string().min(1).max(60000), textHi: z.string().trim().min(1).max(60000).optional(), role: z.enum(['heading','subheading','chapter','system','caption','message','lamp','effect','action']).optional() }),
   z.object({ type: z.literal('table'), page: pageNumber, rows: z.array(z.array(cell).min(1).max(40)).min(1).max(300) }),
-  z.object({ type: z.literal('image'), page: pageNumber, mediaId: digest, alt: title }),
+  z.object({ type: z.literal('image'), page: pageNumber, mediaId: digest, alt: title, altHi: title.optional() }),
 ]);
 const slice = z.object({
   title,
@@ -158,7 +159,7 @@ books.put('/:slug', express.json({ limit: '8mb' }), async (req, res) => {
   const images = [...new Set(sections.flatMap((section) =>
     section.blocks.filter((item) => item.type === 'image').map((item) => item.mediaId)))];
   const topics = book.format === 'topics';
-  if (topics && !validTopicBook(book, illustrated)) {
+  if ((!topics && illustrated === mcbGuide) || (topics && !validTopicBook(book, illustrated))) {
     return res.status(400).json({error:'invalid_topic_book'});
   }
   if (topics) images.push(...new Set(book.pages.map(page=>page.sourceMediaId).filter(id=>!images.includes(id))));

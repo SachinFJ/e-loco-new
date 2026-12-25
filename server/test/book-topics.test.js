@@ -1,10 +1,35 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { topicEntries, validTopicBook } from '../src/book-topics.js';
+import { mcbGuide, topicEntries, validTopicBook } from '../src/book-topics.js';
 const a = 'a'.repeat(64),
   b = 'b'.repeat(64),
   c = 'c'.repeat(64);
 const spec = { prefix: 'three-phase-hindi-manual-', section: 'instructions' };
+test('MCB guide keeps a single bilingual reading order with all seven illustrated sections', () => {
+  const blocks = Array.from({ length: 7 }, (_, i) => i + 2).flatMap((page) => [
+    { type: 'text', role: 'heading', page, text: 'Heading ' + page, textHi: 'शीर्षक ' + page },
+    { type: 'text', page, text: '1. Point', textHi: '1. बिंदु' },
+    { type: 'image', page, mediaId: c, alt: 'Knob', altHi: 'नॉब' },
+  ]);
+  const guide = {
+    pages: Array(9).fill({sourceMediaId: a}),
+    chapters: [{ number: 1, title: 'Guide', titleHi: 'गाइड',
+      slices: [{ page: 1, title: 'MCB', titleHi: 'एमसीबी', blocks }] }],
+  };
+  assert.ok(validTopicBook(guide, mcbGuide));
+  const [en, hi] = topicEntries(guide, mcbGuide);
+  assert.equal(en.articleKey, 'three-phase-mcb-reset-topic-01-001');
+  assert.match(en.html, /<h3>Heading 2<\/h3><p>1. Point<\/p><img/);
+  assert.match(hi.html, /<h3>शीर्षक 2<\/h3><p>1. बिंदु<\/p><img/);
+  assert.match(hi.html, /alt="नॉब"/);
+  assert.doesNotMatch(hi.html, /Knob|Point|PDF/);
+  assert.match(hi.searchText, /Knob/);
+  assert.match(en.searchText, /नॉब/);
+  assert.equal(hi.html.match(/<img/g).length, 7);
+  blocks.pop();
+  assert.ok(!validTopicBook(guide, mcbGuide));
+  assert.ok(!validTopicBook(guide, spec));
+});
 const topic = {
   page: 1,
   title: 'Contact',

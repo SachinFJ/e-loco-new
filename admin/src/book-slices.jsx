@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Zap,
+  ToggleRight,
   TrainFront,
   MapPin,
   ClipboardCheck,
@@ -16,6 +17,7 @@ import {
 import './book-slices.css';
 
 const covers = {
+  'three-phase-mcb-reset': ToggleRight,
   'three-phase-quick-tips': Zap,
   'three-phase-hindi-manual': BookOpen,
   'underframe-checking': ClipboardCheck,
@@ -155,7 +157,8 @@ function BookReader({ slug, book, t }) {
     return firstTopic;
   }, [chapter]);
   const manual = slug === 'three-phase-hindi-manual' && topics;
-  const reading = manual && chapterNumber >= 1 && chapterNumber <= 16 && chapter.slices.length === 1;
+  const guide = slug === 'three-phase-mcb-reset' && topics;
+  const reading = guide || (manual && chapterNumber >= 1 && chapterNumber <= 16 && chapter.slices.length === 1);
   const headings = reading
     ? current.blocks.flatMap((block, index) => (block.role === 'heading' ? [{ block, index }] : []))
     : [];
@@ -186,7 +189,7 @@ function BookReader({ slug, book, t }) {
           group.title,
           group.titleHi,
           ...slice.blocks.flatMap((block) =>
-            block.type === 'text' ? [block.text] : block.type === 'image' ? [block.alt] : block.rows.flat(),
+            block.type === 'text' ? [block.text, block.textHi] : block.type === 'image' ? [block.alt, block.altHi] : block.rows.flat(),
           ),
         ];
         const normalized = parts.filter(Boolean).join(' ').normalize('NFC').toLocaleLowerCase();
@@ -339,7 +342,7 @@ function BookReader({ slug, book, t }) {
                             ?.scrollIntoView({ block: 'start' })
                         }
                       >
-                        {block.text.replace(/\s+-$/, '')}
+                        {t(block.text, block.textHi || block.text).replace(/\s+-$/, '')}
                       </button>
                     ))
                   : chapter.slices.map((slice, index) => (
@@ -359,7 +362,7 @@ function BookReader({ slug, book, t }) {
             </>
           )}
         </aside>
-        <article ref={article} className="book-article surface" lang={book.locale || 'hi'}>
+        <article ref={article} className="book-article surface" lang={guide ? t('en', 'hi') : book.locale || 'hi'}>
           <header className="book-article-head">
             <span className="book-chapter-name">
               {chapter.number ? t('Chapter ', 'अध्याय ') + chapter.number + (reading ? '' : ' · ') : ''}
@@ -389,7 +392,10 @@ function BookReader({ slug, book, t }) {
               {t('This source section is a figure.', 'मूल किताब में यह सेक्शन एक चित्र है।')}
             </p>
           )}
-          {current.blocks.map((block, index) => {
+          {current.blocks.map((original, index) => {
+            const block = original.textHi
+              ? { ...original, text: t(original.text, original.textHi) }
+              : original.altHi ? { ...original, alt: t(original.alt, original.altHi) } : original;
             if (block.role === 'chapter') return null;
             if (
               block.role === 'heading' &&
@@ -435,7 +441,7 @@ function BookReader({ slug, book, t }) {
               </React.Fragment>
             );
           })}
-          {topics && !manual && (
+          {topics && !manual && !guide && (
             <SourcePages key={chapterNumber + '-' + sliceIndex} pages={pages} book={book} t={t} />
           )}
           {children.length > 0 && (
