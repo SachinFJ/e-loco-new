@@ -1,5 +1,12 @@
 import { cleanContent, searchableText } from './content.js';
 
+export const conventionalBook = {
+  slug: 'conventional-ac-tsd',
+  prefix: 'conventional-ac-tsd-',
+  family: 'conventional',
+  section: 'reference',
+};
+
 export const trafficBook = {
   slug: 'traffic-hindi-notes',
   prefix: 'traffic-hindi-notes-',
@@ -55,6 +62,16 @@ function render(block, locale, previous) {
 
 export function validTopicBook(book, spec) {
   if (!spec?.section || !book.pages.every((page) => page.sourceMediaId)) return false;
+  if (spec.prefix === conventionalBook.prefix) {
+    const starts = [1, 7, 10, 18, 40, 52, 65, 85, 95];
+    return book.locale === 'en' && book.pages.length === 104 &&
+      book.chapters.length === starts.length &&
+      book.chapters.every((chapter, i) =>
+        chapter.number === i + 1 && chapter.from === starts[i] &&
+        chapter.to === (starts[i+1] ?? 105) - 1 && chapter.titleHi &&
+        chapter.slices.length > 0 && chapter.slices.every(topic =>
+          topic.titleHi && topic.blocks.some(b => b.role !== 'chapter')));
+  }
   if (spec.prefix === trafficBook.prefix) {
     return book.pages.length === 203 && book.chapters.length === 35 &&
       book.chapters.every((chapter,i) => chapter.number === i+1 && chapter.titleHi &&
@@ -123,7 +140,7 @@ export function topicEntries(book, spec) {
           );
         });
         const html = cleanContent(
-          spec.section === 'instructions' || spec.family === 'traffic'
+          spec.section === 'instructions' || spec.section === 'reference'
             ? content
             : content +
                 '<hr><h4>' +
@@ -143,8 +160,8 @@ export function topicEntries(book, spec) {
           html,
           source: chapterName,
           sourceFile: book.sourceName,
-          directoryGroup: spec.family === 'traffic' ? '' : 'instructions',
-          directoryOrder: spec.family === 'traffic' ? 0 : topic.page,
+          directoryGroup: spec.section === 'reference' ? '' : 'instructions',
+          directoryOrder: spec.section === 'reference' ? 0 : topic.page,
           searchText: [
             topic.title,
             topic.titleHi,

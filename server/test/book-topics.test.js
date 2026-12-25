@@ -1,10 +1,38 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mcbGuide, trafficBook, topicEntries, validTopicBook } from '../src/book-topics.js';
+import { conventionalBook, mcbGuide, trafficBook, topicEntries, validTopicBook } from '../src/book-topics.js';
 const a = 'a'.repeat(64),
   b = 'b'.repeat(64),
   c = 'c'.repeat(64);
 const spec = { prefix: 'three-phase-hindi-manual-', section: 'instructions' };
+test('Conventional TSD keeps each symptom and circuit in its own searchable topic', () => {
+  const starts = [1, 7, 10, 18, 40, 52, 65, 85, 95];
+  const book = {
+    sourceName: 'tsd best.pdf', locale: 'en',
+    pages: Array(104).fill({sourceMediaId:a}),
+    chapters: starts.map((from,i) => ({
+      from, to: (starts[i+1] ?? 105)-1, number:i+1, title:'Relays',titleHi:'रिले',
+      slices:['QLM','QOP'].map(title=>({
+        title, titleHi:title+' रिले', page:from,
+        blocks:[
+          {type:'text',role:'heading',text:'Indication',page:from},
+          {type:'text',text:title+' message',page:from},
+          {type:'image',mediaId:b,alt:'Circuit',page:from},
+          {type:'text',role:'chapter',text:'Grid label',page:from},
+        ],
+      })),
+    })),
+  };
+  assert.ok(validTopicBook(book,conventionalBook));
+  const rows=topicEntries(book,conventionalBook);
+  assert.equal(new Set(rows.map(row=>row.id)).size,36);
+  assert.ok(rows.every(row=>row.family==='conventional' && !row.directoryGroup && row.section==='reference'));
+  assert.match(rows[1].searchText,/Grid label/);
+  assert.match(rows[1].html,/QLM message.*img/);
+  assert.doesNotMatch(rows[1].html,/Grid label|PDF|QOP/);
+  book.chapters[0].slices[0].blocks=[];
+  assert.equal(validTopicBook(book,conventionalBook),false);
+});
 test('Traffic is independent of locomotive directories and keeps table text searchable', () => {
   const book = {
     sourceName: 'traffic.pdf',

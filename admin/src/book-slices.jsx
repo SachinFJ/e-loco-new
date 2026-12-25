@@ -4,6 +4,7 @@ import {
   ToggleRight,
   TrafficCone,
   TrainFront,
+  CircuitBoard,
   MapPin,
   ClipboardCheck,
   ArrowLeft,
@@ -18,6 +19,7 @@ import {
 import './book-slices.css';
 
 const covers = {
+  'conventional-ac-tsd': CircuitBoard,
   'traffic-hindi-notes': TrafficCone,
   'three-phase-mcb-reset': ToggleRight,
   'three-phase-quick-tips': Zap,
@@ -70,6 +72,14 @@ export function BookSlices({ t, run, traffic = false }) {
     window.scrollTo({ top: 0 });
   }
 
+  const conventionalSlugs = ['wag5', 'conventional-ac-tsd'];
+  const groups = shelf?.some((item) => item.slug === 'conventional-ac-tsd')
+    ? [
+        [t('Conventional locomotives', 'कन्वेंशनल लोको'), shelf.filter((item) => conventionalSlugs.includes(item.slug))],
+        [t('Other books', 'अन्य किताबें'), shelf.filter((item) => !conventionalSlugs.includes(item.slug))],
+      ]
+    : [['', shelf]];
+
   return (
     <>
       {selected && !traffic && (
@@ -108,27 +118,32 @@ export function BookSlices({ t, run, traffic = false }) {
               {t('Loading books…', 'किताबें लोड हो रही हैं…')}
             </p>
           ) : shelf.length ? (
-            <div className="book-grid">
-              {shelf.map((item) => (
-                <button
-                  className="book-tile surface"
-                  type="button"
-                  key={item.slug}
-                  onClick={() => open(item.slug)}
-                >
-                  <Cover slug={item.slug} />
-                  <span>
-                    <strong>{item.title}</strong>
-                    <small>
-                      {item.topicCount
-                        ? item.topicCount + ' ' + t('topics', 'विषय')
-                        : item.pageCount + ' ' + t('PDF pages', 'PDF पेज')}
-                    </small>
-                  </span>
-                  <ChevronRight size={20} className="book-tile-arrow" aria-hidden="true" />
-                </button>
-              ))}
-            </div>
+            groups.map(([title, books]) => books.length > 0 && (
+              <section key={title}>
+                {title && <h2 className="shelf-group-title">{title}</h2>}
+                <div className="book-grid">
+                  {books.map((item) => (
+                    <button
+                      className="book-tile surface"
+                      type="button"
+                      key={item.slug}
+                      onClick={() => open(item.slug)}
+                    >
+                      <Cover slug={item.slug} />
+                      <span>
+                        <strong>{item.title}</strong>
+                        <small>
+                          {item.topicCount
+                            ? item.topicCount + ' ' + t('topics', 'विषय')
+                            : item.pageCount + ' ' + t('PDF pages', 'PDF पेज')}
+                        </small>
+                      </span>
+                      <ChevronRight size={20} className="book-tile-arrow" aria-hidden="true" />
+                    </button>
+                  ))}
+                </div>
+              </section>
+            ))
           ) : (
             <p>{t('No books have been imported.', 'अभी कोई किताब इंपोर्ट नहीं हुई है।')}</p>
           )}
@@ -161,6 +176,7 @@ function BookReader({ slug, book, t }) {
   const manual = slug === 'three-phase-hindi-manual' && topics;
   const guide = slug === 'three-phase-mcb-reset' && topics;
   const traffic = slug === 'traffic-hindi-notes';
+  const conventional = slug === 'conventional-ac-tsd';
   const reading = guide || traffic || (manual && chapterNumber >= 1 && chapterNumber <= 16 && chapter.slices.length === 1);
   const headings = reading
     ? current.blocks.flatMap((block, index) => (block.role === 'heading' ? [{ block, index }] : []))
@@ -255,7 +271,7 @@ function BookReader({ slug, book, t }) {
             )}
           </p>
         </div>
-        <span className="book-source">{book.sourceName}</span>
+        <span className="book-source">{conventional ? 'ELTC · Uslapur' : book.sourceName}</span>
       </header>
       {reviewPages.length > 0 && (
         <p className="book-review" role="status">
@@ -376,6 +392,7 @@ function BookReader({ slug, book, t }) {
               {current.code ? sliceTitle(current).replace(current.code + ' · ', '') : sliceTitle(current)}
             </h2>
             {traffic && <p>{t('Hindi training notes from 2012. Check current rules before use.', '2012 के प्रशिक्षण नोट्स। उपयोग से पहले वर्तमान नियम जाँचें।')}</p>}
+            {conventional && <p>{t('Training reference · Check current instructions before use.', 'प्रशिक्षण संदर्भ · उपयोग से पहले वर्तमान निर्देश जाँचें।')}</p>}
             {topics && !reading && (
               <p>
                 {t('Topic', 'विषय')} {sliceIndex + 1} / {chapter.slices.length} ·{' '}
@@ -421,7 +438,7 @@ function BookReader({ slug, book, t }) {
                   <BookText
                     block={block}
                     index={index}
-                    reading={reading}
+                    reading={reading || conventional}
                     t={t}
                     continuation={index > 0 && current.blocks[index - 1].role === block.role}
                   />

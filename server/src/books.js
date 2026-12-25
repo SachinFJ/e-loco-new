@@ -1,4 +1,4 @@
-import { mcbGuide, trafficBook, topicEntries, validTopicBook } from './book-topics.js';
+import { conventionalBook, mcbGuide, trafficBook, topicEntries, validTopicBook } from './book-topics.js';
 import express from 'express';
 import { z } from 'zod';
 import { requireSession } from './auth.js';
@@ -17,6 +17,7 @@ const title = z.string().trim().min(1).max(350);
 const cell = z.string().max(12000);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const illustratedBooks = new Map([
+  [conventionalBook.slug, conventionalBook],
   [mcbGuide.slug, mcbGuide],
   [trafficBook.slug, trafficBook],
   ['abb-locations', { prefix: 'abb-location-', source: 'ABB Data & Equipment Locations · ZRTI Bhusawal' }],
@@ -162,7 +163,7 @@ books.put('/:slug', express.json({ limit: '8mb' }), async (req, res) => {
   const images = [...new Set(sections.flatMap((section) =>
     section.blocks.filter((item) => item.type === 'image').map((item) => item.mediaId)))];
   const topics = book.format === 'topics';
-  if ((!topics && [mcbGuide,trafficBook].includes(illustrated)) || (topics && !validTopicBook(book, illustrated))) {
+  if ((!topics && [mcbGuide,trafficBook,conventionalBook].includes(illustrated)) || (topics && !validTopicBook(book, illustrated))) {
     return res.status(400).json({error:'invalid_topic_book'});
   }
   if (topics) images.push(...new Set(book.pages.map(page=>page.sourceMediaId).filter(id=>!images.includes(id))));

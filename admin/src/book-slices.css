@@ -439,3 +439,12 @@
 .book-slice-list:empty {
   display: none;
 }
+.shelf-group-title {
+  margin: 24px 0 12px;
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+.book-cover[data-book="conventional-ac-tsd"] {
+  background: #155e65;
+  color: white;
+}

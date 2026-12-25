@@ -11,6 +11,8 @@ mobile/assets/mcb/*.jpg
 mobile/assets/mcb/entries.json
 mobile/assets/traffic/*.jpg
 mobile/assets/traffic/entries.json
+mobile/assets/conventional/*.jpg
+mobile/assets/conventional/entries.json
 mobile/build/
 *.apk
 __pycache__/
